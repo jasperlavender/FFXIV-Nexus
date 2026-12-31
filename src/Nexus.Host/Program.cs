@@ -16,11 +16,10 @@ public static class Program
     {
         var paths = new AppPaths();
         Log.Open(paths);
-        // One copy per data folder, so a test copy can run next to the real one.
-        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(paths.Data.ToLowerInvariant())))[..16];
+        var key = paths.Key;
         using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\NexusQuit-{key}");
         if (args.Contains("--quit")) { quit.Set(); return 0; }
-        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, $"Local\\NexusOpen-{key}");
+        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, paths.OpenSignal);
         using var single = new Mutex(true, $"Local\\Nexus-{key}", out var first);
         if (!first) { if (!args.Contains("--startup")) open.Set(); return 2; } // already running: show its settings instead
         quit.Reset();

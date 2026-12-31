@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- The /nexus window has a button for pairing and managing tablets while the Nexus app is running. Before, it only pointed to the app's tray icon.
+
 ## 0.2.0
 
 First public version, for testers.

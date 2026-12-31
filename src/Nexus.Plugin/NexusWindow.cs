@@ -30,15 +30,14 @@ public sealed class NexusWindow : Window
 
     public override void Draw()
     {
-        if (_link.Active && ImGui.CollapsingHeader("Cost"))
-        {
-            var (average, worst) = Plugin.Cost.Now;
-            ImGui.TextUnformatted($"Game time used, 10 times a second: {average:0.00} ms on average, {worst:0.00} ms at most.");
-        }
         if (_link.Connected)
         {
             ImGui.TextColored(Good, "The Nexus app is running on this PC.");
-            ImGui.TextWrapped("It looks after your tablet and gets its game data from this plugin. Pair tablets and change settings from its tray icon.");
+            ImGui.TextWrapped("It looks after your tablets while it runs, so pairing happens there. If you close it, you can pair from this window instead.");
+            ImGui.Spacing();
+            if (ImGui.Button("Pair or manage tablets")) Try(OpenApp, "The Nexus app is opening its settings.");
+            if (_note is { } note) ImGui.TextColored(Dim, note);
+            ShowCost();
             return;
         }
         if (_host is not { Serving: true, Tabs: { } tabs }) { ImGui.TextColored(Wait, "Starting…"); return; }
@@ -100,10 +99,24 @@ public sealed class NexusWindow : Window
                 ImGui.EndCombo();
             }
         }
+        ShowCost();
         ImGui.Separator();
         ImGui.PushStyleColor(ImGuiCol.Text, Dim);
         ImGui.TextWrapped(_note ?? "The deck, sound, apps and monitor screens need the Nexus app for Windows. While it runs, it takes over from this plugin.");
         ImGui.PopStyleColor();
+    }
+
+    private void ShowCost()
+    {
+        if (!_link.Active || !ImGui.CollapsingHeader("Effect on the game")) return;
+        var (average, worst) = Plugin.Cost.Now;
+        ImGui.TextWrapped($"Time used, 10 times a second: {average:0.00} ms on average, {worst:0.00} ms at most.");
+    }
+
+    private static void OpenApp()
+    {
+        using var signal = EventWaitHandle.OpenExisting(new AppPaths().OpenSignal);
+        signal.Set();
     }
 
     private static void Title(string s) { ImGui.Spacing(); ImGui.Separator(); ImGui.TextUnformatted(s); }
