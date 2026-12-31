@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Set up Nexus</title>
+<style>
+body { font: 17px/1.55 "Segoe UI", system-ui, sans-serif; color: #1c2430; background: #f6f8fa; margin: 0; }
+main { max-width: 720px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 32px; margin: 0 0 8px; } h2 { font-size: 22px; margin: 40px 0 8px; }
+li { margin: 9px 0; } code { background: #e6ebf1; border-radius: 4px; padding: 1px 6px; font: 15px Consolas, monospace; overflow-wrap: anywhere; }
+.note { background: #e8f1f8; border-radius: 10px; padding: 12px 18px; }
+@media (prefers-color-scheme: dark) { body { color: #e6ecf3; background: #0f1620; } code { background: #243143; } .note { background: #1a2838; } }
+</style></head><body><main>
+<h1>Set up Nexus</h1>
+<p>Nexus turns a tablet into a companion screen for your Windows PC and FFXIV: a live map with your party and FATEs, teleports, activity progress, people lists, app buttons, sound and hardware monitoring. This is the full version. If you only want the FFXIV screens, you don’t need this app: the game plugin works on its own (step 2, then type <code>/nexus</code> in the game). Set-up takes about 15 minutes. Nothing here restarts Windows.</p>
+<p><strong>You need:</strong> Windows 10 or 11 (64-bit), a tablet on the same home network, and FFXIV started through XIVLauncher with Dalamud for the game screens. The tablet needs no special firmware and no root access.</p>
+<p class="note">This copy has no settings, names or passwords in it. Your PC makes its own certificate and pairing codes the first time Nexus starts. Nexus is only reachable from your home network and uses no online account. Once a day it looks on GitHub for a new version, which you can turn off in its settings. Plugins aren’t permitted by the FFXIV terms of service, so using one is your own choice.</p>
+
+<h2>1. PC</h2>
+<ol>
+<li>Right-click the zip file you received, choose <strong>Properties</strong>, tick <strong>Unblock</strong> if it’s there, and press OK. Then extract the zip.</li>
+<li>Open the extracted folder and run <strong>Install Nexus</strong>. Nexus isn’t signed by a software company, so Windows may ask whether you trust it.</li>
+<li>The Nexus settings page opens in your browser. Keep it open.</li>
+<li>Open the Start menu, find the <strong>Nexus</strong> folder and run <strong>Allow tablet through firewall</strong>. Windows asks for administrator approval once. The rule covers only Nexus, and only devices on your own network.</li>
+</ol>
+
+<h2>2. FFXIV</h2>
+<ol>
+<li>In the game, type <code>/xlsettings</code> and open <strong>Experimental</strong>.</li>
+<li>If you used Nexus before 0.2, first delete the line that ends in <code>NexusBridge.dll</code> under <strong>Dev Plugin Locations</strong>.</li>
+<li>Under <strong>Custom Plugin Repositories</strong>, paste this into the empty line, press <strong>+</strong> and save:<br><code>https://github.com/jasperlavender/FFXIV-Nexus/releases/latest/download/repo.json</code></li>
+<li>Type <code>/xlplugins</code>, search for <strong>Nexus</strong> and install it. Nexus settings then says “FFXIV is connected”. New versions of the plugin appear in the same list.</li>
+</ol>
+<p>Plugins from custom repositories aren’t checked by the Dalamud team, so add only ones you trust.</p>
+
+<h2>3. Tablet</h2>
+<ol>
+<li>In Nexus settings, open <strong>Tablet</strong> and follow <strong>New tablet: trust this PC first</strong>. You copy one small file to the tablet and install it as a <strong>CA certificate</strong>. Android then shows a notice that the network may be monitored. That is its standard message for any added certificate. This one can only vouch for home-network addresses, not for websites.</li>
+<li>On the tablet, open the address shown in Nexus settings, in Chrome (or Safari on an iPad).</li>
+<li>In Nexus settings, press <strong>Pair a tablet</strong> and type the 6-digit code on the tablet. It works once, for 3 minutes.</li>
+<li>For full screen, use the browser menu’s <strong>Add to Home screen</strong>, and open Nexus from there.</li>
+</ol>
+
+<h2>If something doesn’t work</h2>
+<ul>
+<li><strong>The page doesn’t load:</strong> start the address with <code>https://</code>, check that the tablet is on the same Wi-Fi (not a guest network), and look at <strong>Tablet</strong> in Nexus settings, which shows what is missing.</li>
+<li><strong>The browser warns about the certificate:</strong> the certificate isn’t installed as a CA certificate yet. Repeat step 1 instead of clicking past the warning. Firefox on Android doesn’t use added certificates by default, so use Chrome.</li>
+<li><strong>It worked yesterday and not today:</strong> your router may have given the PC a new address. Use the new one shown in Nexus settings, or reserve an address for the PC in your router.</li>
+<li><strong>No map:</strong> check that Nexus is on in <code>/xlplugins</code>. After a game patch, the plugin may stop until it gets an update.</li>
+<li><strong>“Not loaded yet” in Activities or Social:</strong> Nexus only shows what the game has already loaded and never asks the game’s servers for more. Open that window once in the game (Achievements, Shared FATE, Free Company members, a linkshell) and it appears.</li>
+<li>Close settings and need them again? Double-click the Nexus icon near the Windows clock.</li>
+</ul>
+
+<h2>Updating and removing</h2>
+<p>The game plugin updates in <code>/xlplugins</code>. Nexus tells you when a new version of this app is out. To update it, extract the new version and run <strong>Install Nexus</strong> again. Your buttons, layouts and paired tablets stay, and <strong>Go back to the previous version</strong> appears in the Start menu folder. To remove it, run <strong>Uninstall Nexus</strong> there.</p>
+</main></body></html>

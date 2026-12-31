@@ -1,0 +1,149 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using Nexus.Shared;
+using Nexus.Shared.Config;
+using Nexus.Shared.Security;
+
+namespace Nexus.Plugin;
+
+/// <summary>The plugin's only window: status, pairing and tablets. It opens only when asked for.</summary>
+public sealed class NexusWindow : Window
+{
+    private static readonly Vector4 Good = new(0.45f, 0.85f, 0.55f, 1), Wait = new(0.95f, 0.75f, 0.35f, 1), Dim = new(0.65f, 0.68f, 0.72f, 1);
+    private readonly LinkSender _link; private readonly TabletHost _host;
+    private string? _note, _confirm;
+    // Read at most once a second, off the game's thread, because these touch disk and network settings.
+    private long _next; private volatile Facts? _facts; private volatile bool _reading;
+    private sealed record Facts(PairedDevice[] Devices, string[] Adapters, string? Adapter, string Firewall, string? Fingerprint);
+
+    public NexusWindow(LinkSender link, TabletHost host) : base("Nexus###nexus-main")
+    {
+        (_link, _host) = (link, host);
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new(420, 260), MaximumSize = new(900, 1200) };
+    }
+
+    public override void Draw()
+    {
+        if (_link.Active && ImGui.CollapsingHeader("Cost"))
+        {
+            var (average, worst) = Plugin.Cost.Now;
+            ImGui.TextUnformatted($"Game time used, 10 times a second: {average:0.00} ms on average, {worst:0.00} ms at most.");
+        }
+        if (_link.Connected)
+        {
+            ImGui.TextColored(Good, "The Nexus app is running on this PC.");
+            ImGui.TextWrapped("It looks after your tablet and gets its game data from this plugin. Pair tablets and change settings from its tray icon.");
+            return;
+        }
+        if (_host is not { Serving: true, Tabs: { } tabs }) { ImGui.TextColored(Wait, "Starting…"); return; }
+        Refresh(tabs);
+
+        var n = tabs.Hub.Count;
+        if (tabs.Tablet.Problem is { } problem) { ImGui.PushStyleColor(ImGuiCol.Text, Wait); ImGui.TextWrapped(problem); ImGui.PopStyleColor(); }
+        else ImGui.TextColored(Good, n > 0 ? $"Ready. {n} {(n == 1 ? "screen" : "screens")} connected." : "Ready. Waiting for a tablet.");
+        if (_facts is { Firewall: "missing" or "off" })
+        {
+            if (ImGui.Button("Allow through Windows Firewall")) Try(() => AllowFirewall(tabs.Tablet.Port), "Windows asks for approval, then this updates by itself.");
+            ImGui.PushStyleColor(ImGuiCol.Text, Dim); ImGui.TextWrapped("Lets devices on your own home network open Nexus. Nothing is opened to the internet."); ImGui.PopStyleColor();
+        }
+
+        Title("1. Open this address on your tablet");
+        if (tabs.Tablet.Url is { } url)
+        {
+            ImGui.TextUnformatted(url); ImGui.SameLine();
+            if (ImGui.SmallButton("Copy")) ImGui.SetClipboardText(url);
+        }
+        else ImGui.TextColored(Wait, "No home network connection found.");
+        ImGui.PushStyleColor(ImGuiCol.Text, Dim);
+        ImGui.TextWrapped("First copy the certificate file to your tablet and install it as a CA certificate, or the browser warns about this address. It was made on this PC and only works for home-network addresses.");
+        ImGui.PopStyleColor();
+        if (ImGui.SmallButton("Show certificate file")) Try(() => Open("explorer.exe", $"/select,\"{tabs.Certs.PublicCaFile}\""), null);
+        if (_facts?.Fingerprint is { } print && ImGui.IsItemHovered()) ImGui.SetTooltip($"SHA-256 fingerprint\n{print}");
+
+        Title("2. Pair it");
+        if (tabs.Pairing.Active is { } code)
+        {
+            ImGui.SetWindowFontScale(2); ImGui.TextUnformatted($"{code.Code[..3]} {code.Code[3..]}"); ImGui.SetWindowFontScale(1);
+            ImGui.TextColored(Dim, $"Type this on the tablet. Valid for {Math.Max(0, (int)(code.Expires - DateTimeOffset.UtcNow).TotalSeconds)} seconds.");
+            if (ImGui.Button("Cancel")) tabs.Pairing.CancelCode();
+        }
+        else if (ImGui.Button("Pair a tablet")) tabs.Pairing.NewCode();
+
+        Title("Paired tablets");
+        if (_facts is not { Devices.Length: > 0 } f) ImGui.TextColored(Dim, "None yet.");
+        else foreach (var d in f.Devices)
+        {
+            ImGui.PushID(d.Id);
+            ImGui.TextUnformatted(d.Name); ImGui.SameLine();
+            ImGui.TextColored(Dim, tabs.Hub.IsOnline(d.Id) ? "connected" : $"last seen {d.LastSeen.LocalDateTime:g}"); ImGui.SameLine();
+            if (ImGui.SmallButton(_confirm == d.Id ? "Press again to remove" : "Remove"))
+            {
+                if (_confirm == d.Id) { _confirm = null; Task.Run(() => tabs.Pairing.Revoke(d.Id)); _next = 0; } else _confirm = d.Id;
+            }
+            ImGui.PopID();
+        }
+
+        if (ImGui.CollapsingHeader("Network"))
+        {
+            var now = _facts?.Adapter;
+            ImGui.TextWrapped("Nexus picks your home network by itself. Choose another one only if the address above is wrong.");
+            if (ImGui.BeginCombo("Adapter", now ?? "Automatic"))
+            {
+                if (ImGui.Selectable("Automatic", now is null)) Use(tabs, null);
+                foreach (var a in _facts?.Adapters ?? []) if (ImGui.Selectable(a, a == now)) Use(tabs, a);
+                ImGui.EndCombo();
+            }
+        }
+        ImGui.Separator();
+        ImGui.PushStyleColor(ImGuiCol.Text, Dim);
+        ImGui.TextWrapped(_note ?? "The deck, sound, apps and monitor screens need the Nexus app for Windows. While it runs, it takes over from this plugin.");
+        ImGui.PopStyleColor();
+    }
+
+    private static void Title(string s) { ImGui.Spacing(); ImGui.Separator(); ImGui.TextUnformatted(s); }
+
+    private void Refresh(Companion tabs)
+    {
+        if (_reading || Environment.TickCount64 < _next) return;
+        _reading = true; _next = Environment.TickCount64 + 1000;
+        Task.Run(() =>
+        {
+            try
+            {
+                var (devices, adapter) = tabs.Config.Read(c => (c.Devices.Select(d => new PairedDevice { Id = d.Id, Name = d.Name, LastSeen = d.LastSeen }).ToArray(), c.Server.Adapter));
+                var state = Firewall.Status(tabs.Tablet.Port);
+                _facts = new(devices, [.. LanAddress.All().Select(a => a.Info.Adapter)], adapter, state, tabs.Certs.Fingerprint());
+                if (state == "ok" && !tabs.Tablet.Reachable && tabs.Tablet.Lan is not null) _ = tabs.Tablet.Restart(false);
+            }
+            catch (Exception e) { Log.Error("The Nexus window could not refresh", e); }
+            finally { _reading = false; }
+        });
+    }
+
+    private static void Use(Companion tabs, string? adapter) => Task.Run(async () => { tabs.Config.Update(c => c.Server.Adapter = adapter); await tabs.Tablet.Restart(false); });
+
+    private void Try(Action what, string? after)
+    {
+        _note = after;
+        // Windows' approval prompt blocks the caller, which must not be the game.
+        Task.Run(() => { try { what(); } catch (Exception e) { Log.Error("A Nexus button failed", e); _note = "That didn't work, or it was declined. Nothing changed."; } });
+    }
+
+    private static void Open(string file, string args) { using var _ = Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true }); }
+
+    /// <summary>Adds one inbound rule: only this game, only this port, only devices on the same local network.</summary>
+    private static void AllowFirewall(int port)
+    {
+        var exe = Environment.ProcessPath!.Replace("'", "''");
+        var script = $"$n='{Firewall.PluginRule}'; Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue | Remove-NetFirewallRule; "
+            + $"New-NetFirewallRule -DisplayName $n -Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -RemoteAddress LocalSubnet -Program '{exe}' -Profile Any -Description 'Lets your tablet reach the Nexus plugin from your own network only.'";
+        var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+        using var _ = Process.Start(new ProcessStartInfo(shell, "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+    }
+}

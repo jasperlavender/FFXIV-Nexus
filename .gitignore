@@ -1,0 +1,19 @@
+bin/
+obj/
+dist/
+__pycache__/
+.vs/
+.vscode/
+*.user
+# Never publish anything a running Nexus creates.
+config.json*
+progress.json*
+address.txt
+admin-url.txt
+certs/
+*.dpapi
+*.key
+*.pfx
+*.crt
+*.pyc
+logs/

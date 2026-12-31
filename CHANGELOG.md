@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.2.0
+
+First public version, for testers.
+
+- The game plugin now works on its own: it shows the live map, FATEs, teleports, activities and friends on a tablet. Type /nexus to pair one.
+- Nexus Suite, the optional app for Windows, adds the deck, sound, apps and monitor screens. When it runs, it takes over from the plugin without pairing again.
+- The live map no longer pauses while names and maps are read for the first time after a game update.
+- A screen opened just as the game connects no longer stays on "Log in to a character".
+- Quest names no longer start with an empty box.

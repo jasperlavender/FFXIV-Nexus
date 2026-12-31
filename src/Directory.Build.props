@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.2.0</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Company>Nexus</Company>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <!-- Releases carry no folder or account names from the PC that built them. -->
+  <PropertyGroup Condition="'$(NexusRelease)' == 'true'">
+    <PathMap>$(MSBuildThisFileDirectory)=/nexus/</PathMap>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+</Project>
