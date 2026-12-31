@@ -148,7 +148,9 @@ internal sealed unsafe class ProgressReader
             var id = w.QuestId + 65536u;
             if (!data.GetExcelSheet<Quest>().TryGetRow(id, out var q)) continue;
             if (!_objectives.TryGetValue((id, w.Sequence), out var o)) { if (_objectives.Count > 200) _objectives.Clear(); _objectives[(id, w.Sequence)] = o = Objectives(q, w.Sequence); }
-            list.Add(new(id, Plain(q.Name), w.Sequence, w.IsPriority, o));
+            // Each kind of quest has a row of map symbols: 3 is under way, 5 is ready to hand in.
+            var icons = q.EventIconType.ValueNullable?.MapIconAvailable ?? 0;
+            list.Add(new(id, Plain(q.Name), w.Sequence, w.IsPriority, o, icons is >= 71000 and < 72000 ? icons + (w.Sequence == 255 ? 5u : 3u) : 0));
         }
         return [.. list];
     }

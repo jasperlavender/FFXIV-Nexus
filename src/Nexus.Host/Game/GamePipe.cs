@@ -64,7 +64,7 @@ public sealed class GamePipe(GameState state, ConfigStore config) : IAsyncDispos
                 if (h.Protocol is < GameLink.Oldest or > GameLink.Version)
                 {
                     // Only one side is behind, so say which.
-                    LastProblem = h.Protocol > GameLink.Version ? "The Nexus app on your PC is too old for your game plugin. Update the Nexus app." : "Your game plugin is too old for this Nexus app. Update the plugin in the game.";
+                    LastProblem = h.Protocol > GameLink.Version ? "Nexus Suite on your PC is too old for your Nexus plugin. Update Nexus Suite." : "Your Nexus plugin is too old for this version of Nexus Suite. Update the plugin in the game.";
                     state.Trouble(LastProblem); Log.Warn(LastProblem);
                     await Task.Delay(5000, ct); return;
                 }

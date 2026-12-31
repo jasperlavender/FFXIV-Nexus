@@ -1,6 +1,6 @@
 // Shell: pairing, navigation, single or split layout, connection state.
 import { el, icon, fill, setText } from '/shared/dom.js';
-import { on, store, link, connect, retryNow, subscribe, push } from './net.js';
+import { on, store, link, connect, retryNow, subscribe, ask } from './net.js';
 import { bus, prefs, toast, sheet, closeSheet } from './common.js';
 import { mapView } from './map.js';
 import { activitiesView } from './activities.js';
@@ -18,10 +18,10 @@ const VIEWS = {
   apps: ['Apps', 'square-stack', appsView],
   monitor: ['Monitor', 'cpu', monitorView],
 };
-// These come from the Nexus app for Windows. The game plugin alone can't offer them.
+// These come from Nexus Suite, the separate Windows program. The game plugin alone can't offer them.
 const PC = ['deck', 'audio', 'apps', 'monitor'];
 const off = k => !link.pc && PC.includes(k);
-const needsApp = k => toast(`${VIEWS[k][0]} needs the Nexus app running on your PC.`);
+const needsApp = k => toast(`${VIEWS[k][0]} isn’t available in the plugin version. Install Nexus Suite, the separate Windows program, to use it.`, false, 6000);
 const ACCENTS = { aether: 'Aether blue', gold: 'Gold', ember: 'Ember', leaf: 'Leaf', violet: 'Violet' };
 const DEFAULT = {
   mode: 'single', a: 'deck', b: 'map', ratio: 0.6, rail: 'left', accent: 'aether', size: 'm', motion: true,
@@ -53,7 +53,13 @@ function save() {
   localStorage.setItem('layout', JSON.stringify(L));
   unsent = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { unsent = !push({ t: 'layout', layout: L }); }, 600);
+  saveTimer = setTimeout(storeLayout, 600);
+}
+
+// Counts as stored only once the PC confirms it: what is sent just as the plugin and Nexus Suite swap can get lost.
+async function storeLayout() {
+  const sent = JSON.stringify(L), r = await ask({ t: 'layout', layout: L });
+  if (r.ok && sent === JSON.stringify(L)) unsent = false;
 }
 
 // ---- layout ----------------------------------------------------------------------------------------
@@ -88,7 +94,7 @@ function open(name) {
 }
 
 function unavailable(name) {
-  return { topics: [], destroy() {}, node: el('div', { class: 'empty' }, icon(VIEWS[name][1]), el('strong', {}, `${VIEWS[name][0]} needs the Nexus app`), el('p', {}, 'This screen appears when the Nexus app for Windows is running on your PC. The FFXIV screens work without it.')) };
+  return { topics: [], destroy() {}, node: el('div', { class: 'empty' }, icon(VIEWS[name][1]), el('strong', {}, `${VIEWS[name][0]} isn’t available in the plugin version`), el('p', {}, 'You’re using the Nexus plugin for FFXIV. Nexus Suite is a separate Windows program that unlocks this screen.'), el('p', {}, 'Get it at github.com/jasperlavender/FFXIV-Nexus. Already installed? Start it on your PC.')) };
 }
 
 function ratio() {
@@ -185,7 +191,7 @@ function layoutSheet() {
     row('Animation', seg(L.motion ? 'on' : 'off', [['on', 'On'], ['off', 'Off']], k => { L.motion = k === 'on'; })),
     row('Accent', el('div', { class: 'swatches' }, Object.entries(ACCENTS).map(([k, n]) => el('button', { class: L.accent === k ? 'swatch on' : 'swatch', 'data-accent': k, 'aria-label': n, onclick: () => { L.accent = k; look(); save(); layoutSheet(); } }, L.accent === k && icon('check'))))),
     el('h3', {}, 'This tablet'),
-    el('p', { class: 'dim' }, `Paired as “${link.device}”. Nexus ${link.version}.`),
+    el('p', { class: 'dim' }, `Paired as “${link.device}”. ${link.pc ? 'Nexus Suite' : 'Nexus plugin'} ${link.version}.`),
     unpairButton()));
 }
 
@@ -241,7 +247,7 @@ function pairPage() {
   shell = null;
   panes.forEach(p => p.view.destroy()); panes = [];
   let code = '';
-  const boxes = Array.from({ length: 6 }, () => el('span')), msg = el('p', { class: 'dim', role: 'status' }, link.pc ? 'On your PC, open Nexus settings from the tray icon and choose “Pair a tablet”.' : 'In FFXIV, type /nexus in the chat and choose “Pair a tablet”.');
+  const boxes = Array.from({ length: 6 }, () => el('span')), msg = el('p', { class: 'dim', role: 'status' }, link.pc ? 'On your PC, open Nexus Suite’s settings from the tray icon and choose “Pair a tablet”.' : 'In FFXIV, type /nexus in the chat and choose “Pair a tablet”.');
   const show = () => boxes.forEach((b, i) => { setText(b, code[i] ?? ''); b.classList.toggle('next', i === code.length); });
   let busy = false;
   const key = async k => {
@@ -267,7 +273,7 @@ function pairPage() {
 }
 
 function waitingPage() {
-  fill(app, el('div', { class: 'empty' }, el('img', { src: '/shared/icon.png', alt: '', class: 'logo' }), el('strong', {}, 'Looking for your PC'), el('p', {}, 'Nexus connects by itself once FFXIV or the Nexus app is running on your PC.')));
+  fill(app, el('div', { class: 'empty' }, el('img', { src: '/shared/icon.png', alt: '', class: 'logo' }), el('strong', {}, 'Looking for your PC'), el('p', {}, 'Nexus connects by itself once FFXIV with the Nexus plugin, or Nexus Suite, is running on your PC.')));
 }
 
 // ---- keep the screen on while connected --------------------------------------------------------------

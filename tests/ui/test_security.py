@@ -109,5 +109,6 @@ try:
     st.simulate(seconds=4); time.sleep(2.5); ok("simulator refused unless allowed", not a("/api/state")["game"]["connected"])
     ok("report has no personal name or code", os.environ["USERNAME"].lower() not in a("/api/report").lower() and code not in a("/api/report"))
     print(f"\n{passed} security checks passed")
-except AssertionError as e: print("FAILED", e); sys.exitcode = 1
+except AssertionError as e: print("FAILED", e); failed = True
 finally: st.close()
+if "failed" in globals(): sys.exit(1)

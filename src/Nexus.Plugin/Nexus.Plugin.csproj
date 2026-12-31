@@ -2,11 +2,11 @@
   <PropertyGroup>
     <AssemblyName>NexusBridge</AssemblyName>
     <RootNamespace>Nexus.Plugin</RootNamespace>
-    <Version>0.2.1.0</Version>
+    <Version>0.2.2.0</Version>
     <Author>Nexus</Author>
     <Name>Nexus</Name>
     <Punchline>Your live map, quests, FATEs, progress and friends on a tablet.</Punchline>
-    <Description>Shows a read-only companion page in the browser of a tablet on your home network: live map with your party, quests and FATEs, teleport list with costs, activity progress, and friends. Type /nexus to pair a tablet. With the optional Nexus app for Windows, the same page also gets app buttons, volume control and PC monitoring. Nothing is sent to the game or to the internet.</Description>
+    <Description>Shows a read-only companion page in the browser of a tablet on your home network: live map with your party, quests and FATEs, teleport list with costs, activity progress, and friends. Type /nexus to pair a tablet. With Nexus Suite, a separate and optional Windows program, the same page also gets app buttons, volume control and PC monitoring. Nothing is sent to the game or to the internet.</Description>
     <Tags>map;fate;quest;companion;tablet</Tags>
     <RepoUrl>https://github.com/jasperlavender/FFXIV-Nexus</RepoUrl>
     <AcceptsFeedback>false</AcceptsFeedback>

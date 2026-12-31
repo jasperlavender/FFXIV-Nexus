@@ -113,7 +113,7 @@ public sealed record BingoTask(uint Order, int State);
 public sealed record SharedFateProgress(long At, SharedFateZone[] Zones);
 public sealed record SharedFateZone(uint Territory, int Rank, int Progress);
 /// <summary>Sequence 255 means ready to hand in. Text is already in the game's language.</summary>
-public sealed record QuestProgress(uint Id, string Name, int Sequence, bool Priority, QuestObjective[] Objectives);
+public sealed record QuestProgress(uint Id, string Name, int Sequence, bool Priority, QuestObjective[] Objectives, uint Icon = 0);
 public sealed record QuestObjective(string Text, uint[] Levels);
 /// <summary>Times are Unix seconds. Null means the game doesn't know yet.</summary>
 public sealed record TimerInfo(int? Leves, long? NextLeves, int? Societies, long? NextMap, long? ChallengeReset);

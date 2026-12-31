@@ -194,7 +194,11 @@ public sealed class Hub : IAsyncDisposable
                 return;
             case "layout":
                 if (LayoutRules.Clean(m.GetProperty("layout")) is { } clean)
+                {
                     _config.Update(cfg => { if (cfg.Devices.Find(d => d.Id == c.DeviceId) is { } d) d.Layout = clean; }, notify: false);
+                    Reply(c, m, new(true, ""));
+                }
+                else Reply(c, m, new(false, "That layout isn't valid."));
                 return;
             case "fav":
                 var who = Text(m, "key"); var on = m.GetProperty("on").GetBoolean();
@@ -207,7 +211,7 @@ public sealed class Hub : IAsyncDisposable
                 if (_pc is null)
                 {
                     if (kind is not ("act" or "focus" or "volume" or "output")) throw new FormatException();
-                    Reply(c, m, new(false, "This needs the Nexus app running on your PC."));
+                    Reply(c, m, new(false, "This isn't available in the plugin version. It needs Nexus Suite, the separate Windows program."));
                     return;
                 }
                 var (known, result) = await _pc.Handle(kind, m);

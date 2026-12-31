@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- Quests on the map now show the game's own icons, both the ones you can start and the ones you have accepted.
+- Greyed-out screens now say clearly that they aren't part of the plugin version, and that Nexus Suite is a separate Windows program.
+- The Layout screen shows whether the tablet is using the plugin or Nexus Suite.
+- A screen chosen just as the plugin and Nexus Suite swap is no longer forgotten.
+
 ## 0.2.1
 
 - The /nexus window has a button for pairing and managing tablets while the Nexus app is running. Before, it only pointed to the app's tray icon.

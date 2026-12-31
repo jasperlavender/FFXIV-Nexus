@@ -64,7 +64,8 @@ try:
     a(f"/api/devices/{a('/api/state')['devices'][0]['id']}/remove", {}); b.wait("document.querySelector('.pair')", 15); ok("removing the tablet locks it out at once", True)
     print(f"\n{passed} interface checks passed")
 except AssertionError as e:
-    print("FAILED", e); print(b.errors if b else ""); shot("failure"); sys.exitcode = 1
+    print("FAILED", e); print(b.errors if b else ""); shot("failure"); failed = True
 finally:
     if b: b.close()
     st.close()
+if "failed" in globals(): sys.exit(1)

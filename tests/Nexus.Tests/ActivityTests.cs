@@ -115,9 +115,15 @@ public class ActivityTests
 
         // Quest markers count only for the zone they were read in.
         g.Apply(new("zone", Zone: new(814, 492, "n4f2/00", 100, 0, 0, "Kholusia", null, null, 0)));
-        Assert.True(g.Apply(new("questmarks", QuestMarks: new(814, [new(70001, "Start me", 61411, 79, 492, 100, -100, 0, true)]))));
+        Assert.True(g.Apply(new("questmarks", QuestMarks: new(814, [new(70001, "Start me", 71021, 79, 492, 100, -100, 0, true)]))));
         int Open() => J(a.Marks(492)).GetProperty("list").EnumerateArray().Count(m => m.GetProperty("layer").GetString() == "open");
         Assert.Equal(1, Open());
+        uint Icon(string name) => J(a.Marks(492)).GetProperty("list").EnumerateArray().First(m => m.GetProperty("name").GetString() == name).GetProperty("icon").GetUInt32();
+        Assert.Equal(71021u, Icon("Start me"));
+        g.Apply(new("progress", Progress: P() with { Quests = [new(70002, "Under way", 1, false, [new("Go there.", [7921981])], 71003)] }));
+        Assert.Equal(71003u, Icon("Under way"));
+        Assert.True(g.Apply(new("questmarks", QuestMarks: new(814, [new(70001, "Start me", 71021, 79, 492, 100, -100, 0, true), new(70002, "Under way", 60495, 79, 492, 50, -50, 60, false)]))));
+        Assert.Equal(71003u, Icon("Under way")); // a ring from the game becomes the quest's own symbol
         Assert.False(g.Apply(new("questmarks", QuestMarks: new(814, [new(70001, "Bad", 1, 1, 492, float.NaN, 0, 0, true)]))));
         g.Apply(new("zone", Zone: new(813, 491, "n4f1/00", 100, 0, 0, "Lakeland", null, null, 0)));
         Assert.Equal(0, Open());

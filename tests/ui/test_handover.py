@@ -31,10 +31,14 @@ try:
     ok("PC tabs are greyed out", b.js(off) == "deck,audio,apps,monitor", b.js(off))
     ok("a new tablet starts on the map", b.js(view) == "map", b.js(view))
     b.wait("document.querySelector('.pane-map').textContent.includes('Kholusia')", what='live map'); time.sleep(1.5); shot("plugin-map")
-    b.tap("nav [data-view=deck]"); b.wait("document.body.textContent.includes('Deck needs the Nexus app')"); ok("tapping one explains and stays put", b.js(view) == "map")
+    b.tap("nav [data-view=deck]"); b.wait("document.body.textContent.includes('Deck isn’t available in the plugin version')"); ok("tapping one explains and stays put", b.js(view) == "map")
     for v, text in (("fates", None), ("teleports", None), ("activities", None), ("social", None)):
         b.tap(f"nav [data-view={v}]"); b.wait(f"{view} === '{v}'"); b.wait(f"document.querySelector('.pane-{v}').textContent.length > 60", what=v)
     ok("all FFXIV screens work without the app", True); shot("plugin-social")
+    # A choice that is sent but never arrives, as when the plugin is just shutting down, must survive the hand-over.
+    b.tap("nav [data-view=fates]"); b.wait(f"{view} === 'fates'"); time.sleep(1.2)
+    b.js("(()=>{const p=WebSocket.prototype,s=window.__send=p.send;window.__lost=0;p.send=function(m){if(String(m).includes('\"t\":\"layout\"')){window.__lost++;return}return s.call(this,m)}})()")
+    b.tap("nav [data-view=social]"); b.wait("window.__lost === 1", 5, "the choice was sent"); b.js("WebSocket.prototype.send = window.__send; 1")
     b.js("window.__same = 1")
 
     app = Host(data=st.data, port=47850, warm=False)
@@ -49,7 +53,7 @@ try:
     app.stop_host(); t0 = time.time()
     b.wait(f"{off}.length", 25, "tabs lock again"); print(f"      plugin serving again after {time.time()-t0:.1f} s")
     ok("the plugin takes over again", st.state()["serving"])
-    ok("an open PC screen says what it needs", b.js("document.querySelector('.pane-deck').textContent.includes('needs the Nexus app')")); shot("plugin-deck")
+    ok("an open PC screen says what it needs", b.js("document.querySelector('.pane-deck').textContent.includes('Nexus Suite is a separate Windows program')")); shot("plugin-deck")
     cfg = json.loads((st.data / "config.json").read_text())
     ok("deck, tablet and layout survive", len(cfg["pages"]) == 2 and len(cfg["devices"]) == 1 and cfg["devices"][0]["layout"]["a"] == "deck", cfg["devices"])
     b.tap("nav [data-view=map]"); b.wait("document.querySelector('.pane-map canvas')")
@@ -59,8 +63,9 @@ try:
     errs = [e for e in b.errors if "Failed to load resource" not in e and "WebSocket connection" not in e]; ok("no page errors", not errs, errs)
     log = (st.data / "plugin.log").read_text(); ok("no failures in the plugin's log", "ERROR" not in log and "FAILED" not in log, log[-600:])
     print(f"\n{passed} hand-over checks passed")
-except AssertionError as e: print("FAILED", e); b and shot("handover-failed"); print(st.state()); print((st.data / "plugin.log").read_text()[-900:]); sys.exitcode = 1
+except AssertionError as e: print("FAILED", e); b and shot("handover-failed"); print(st.state()); print((st.data / "plugin.log").read_text()[-900:]); failed = True
 finally:
     if b: b.close()
     if app and app.host.poll() is None: app.stop_host()
     st.close()
+if "failed" in globals(): sys.exit(1)

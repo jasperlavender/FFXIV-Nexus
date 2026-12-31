@@ -81,7 +81,8 @@ public sealed class GameData
         return Cached($"map-{path.Replace('/', '-')}.jpg", () => RenderMap(path));
     }
 
-    public byte[]? IconImage(uint id) => id is < 60000 or >= 70000 || Load() is null ? null : Cached($"icon-{id}.png", () => RenderIcon(id));
+    // 60000 to 69999 are map, FATE and job symbols, 71000 to 71999 the quest markers.
+    public byte[]? IconImage(uint id) => id is not (>= 60000 and < 70000 or >= 71000 and < 72000) || Load() is null ? null : Cached($"icon-{id}.png", () => RenderIcon(id));
 
     public string? CacheFolder => _cacheDir;
 

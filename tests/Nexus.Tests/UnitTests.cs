@@ -303,7 +303,8 @@ public class GameDataTests
         Assert.Equal(0xD8, img[1]);
         Assert.InRange(img.Length, 200_000, 4_000_000);
         Assert.Equal("PNG"u8.ToArray(), d.IconImage(60453)![1..4]);
-        Assert.Null(d.IconImage(1));
+        foreach (var quest in new uint[] { 71001, 71003, 71005, 71021, 71023, 71025, 71141, 71143, 71145 }) Assert.Equal("PNG"u8.ToArray(), d.IconImage(quest)![1..4]);
+        Assert.Null(d.IconImage(1)); Assert.Null(d.IconImage(70500)); Assert.Null(d.IconImage(72000));
         Assert.Null(d.MapImage(999999));
         Assert.True(d.Search().Count > 200);
 

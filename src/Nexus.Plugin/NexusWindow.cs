@@ -32,10 +32,10 @@ public sealed class NexusWindow : Window
     {
         if (_link.Connected)
         {
-            ImGui.TextColored(Good, "The Nexus app is running on this PC.");
+            ImGui.TextColored(Good, "Nexus Suite, the Windows program, is running on this PC.");
             ImGui.TextWrapped("It looks after your tablets while it runs, so pairing happens there. If you close it, you can pair from this window instead.");
             ImGui.Spacing();
-            if (ImGui.Button("Pair or manage tablets")) Try(OpenApp, "The Nexus app is opening its settings.");
+            if (ImGui.Button("Pair or manage tablets")) Try(OpenApp, "Nexus Suite is opening its settings.");
             if (_note is { } note) ImGui.TextColored(Dim, note);
             ShowCost();
             return;
@@ -102,7 +102,7 @@ public sealed class NexusWindow : Window
         ShowCost();
         ImGui.Separator();
         ImGui.PushStyleColor(ImGuiCol.Text, Dim);
-        ImGui.TextWrapped(_note ?? "The deck, sound, apps and monitor screens need the Nexus app for Windows. While it runs, it takes over from this plugin.");
+        ImGui.TextWrapped(_note ?? "This is the plugin version. The Deck, Audio, Apps and Monitor screens need Nexus Suite, a separate Windows program from github.com/jasperlavender/FFXIV-Nexus. While it runs, it takes over from this plugin.");
         ImGui.PopStyleColor();
     }
 

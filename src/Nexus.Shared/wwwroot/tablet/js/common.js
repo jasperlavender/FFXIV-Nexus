@@ -14,13 +14,13 @@ export const prefs = { get: () => ({}), set: () => {} };
 
 // ---- short messages at the bottom ------------------------------------------------------------------
 let toastTimer = 0;
-export function toast(text, bad = false) {
+export function toast(text, bad = false, time = bad ? 4500 : 2200) {
   let t = document.getElementById('toast');
   if (!t) { t = el('div', { id: 'toast', role: 'status' }); document.body.append(t); }
   fill(t, icon(bad ? 'triangle-alert' : 'info'), el('span', {}, text));
   t.className = bad ? 'show bad' : 'show';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, bad ? 4500 : 2200);
+  toastTimer = setTimeout(() => { t.className = ''; }, time);
 }
 
 // ---- side sheet -----------------------------------------------------------------------------------

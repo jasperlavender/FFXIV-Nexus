@@ -284,20 +284,23 @@ public sealed class Activities : IDisposable
 
     // ---- map markers ------------------------------------------------------------------------------
 
+    /// <summary>The full-size quest symbols. The game also uses rings and small dots, which say nothing at this size.</summary>
+    private static bool QuestIcon(uint id) => id is > 71000 and < 72000 && id % 10 is (1 or 2 or 3 or 5 or 6);
+
     public object Marks(uint map)
     {
         var (state, r) = Now(); var list = new List<object>();
         if (r?.Progress is not { } p || Tables(true) is not { } c) return new { state, list };
         bool On(Spot? s) => s is not null && s.Map == map && s.X >= 0;
-        void Add(string layer, Spot s, string name, string? text, bool locked = false) => list.Add(new { layer, x = s.X, y = s.Y, name, text, s.Area, place = s.Place, locked });
+        void Add(string layer, Spot s, string name, string? text, bool locked = false, uint icon = 0) => list.Add(new { layer, x = s.X, y = s.Y, name, text, s.Area, place = s.Place, locked, icon });
         // The game's own markers come first. The quest files fill in where it has none, such as on maps being browsed.
         var own = state == "live" ? Live(map) : [];
         foreach (var (m, s, r2) in own.OrderByDescending(x => x.Mark.Available))
         {
             var text = m.Available ? $"You can start this quest. Level {m.Level}." : p.Quests?.FirstOrDefault(q => q.Id == m.Id)?.Objectives.Select(o => o.Text).FirstOrDefault();
-            list.Add(new { layer = m.Available ? "open" : "quest", x = s.X, y = s.Y, name = Clean(m.Name), text = text is null ? null : Clean(text), area = false, place = s.Place, locked = false, radius = r2, icon = m.Available ? m.Icon : 0 });
+            list.Add(new { layer = m.Available ? "open" : "quest", x = s.X, y = s.Y, name = Clean(m.Name), text = text is null ? null : Clean(text), area = false, place = s.Place, locked = false, radius = r2, icon = QuestIcon(m.Icon) ? m.Icon : p.Quests?.FirstOrDefault(q => q.Id == m.Id)?.Icon ?? 0 });
         }
-        foreach (var q in p.Quests ?? []) if (!own.Any(m => !m.Mark.Available && m.Mark.Id == q.Id)) foreach (var o in q.Objectives) foreach (var s in o.Levels.Select(_data.Level).Where(On)) Add("quest", s!, Clean(q.Name), Clean(o.Text));
+        foreach (var q in p.Quests ?? []) if (!own.Any(m => !m.Mark.Available && m.Mark.Id == q.Id)) foreach (var o in q.Objectives) foreach (var s in o.Levels.Select(_data.Level).Where(On)) Add("quest", s!, Clean(q.Name), Clean(o.Text), icon: q.Icon);
         foreach (var b in p.Bills ?? [])
             if (b.Held && c.Bills.TryGetValue(b.HeldOrder, out var targets))
                 for (var i = 0; i < targets.Count; i++) { var have = i < b.Kills.Length ? b.Kills[i] : 0; if (have < targets[i].Need && On(targets[i].Spot)) Add("bill", targets[i].Spot!, targets[i].Name, $"{c.BillTypes.Find(t => t.Index == b.Index)?.Name}: {have} of {targets[i].Need}"); }
