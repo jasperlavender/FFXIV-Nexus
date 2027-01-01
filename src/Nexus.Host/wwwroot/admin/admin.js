@@ -81,7 +81,8 @@ function tabletTab() {
         el('p', { style: { 'margin-top': '14px' } }, el('button', { class: 'btn', onclick: () => act('/api/pair/cancel') }, 'Cancel'))]
       : [el('p', {}, 'Open this address on the tablet, then make a code here: ', el('code', {}, t.url ?? '(no home network)')),
         t.url && el('p', { class: 'dim' }, 'Many tablets can also use ', el('code', {}, t.nameUrl), ', which keeps working if your router gives this PC a new address.'),
-        el('p', { style: { 'margin-top': '14px' } }, el('button', { class: 'btn main', onclick: () => act('/api/pair') }, 'Pair a tablet'))]));
+        el('p', { style: { 'margin-top': '14px' } }, el('button', { class: 'btn main', onclick: () => act('/api/pair') }, 'Pair a tablet'), ' ',
+          t.url && el('a', { class: 'btn', href: t.url, target: '_blank', rel: 'noreferrer', title: 'Shows Nexus in this PC’s own browser, for example on a second screen' }, 'Open in this browser'))]));
     fill(devs, s.devices.length ? s.devices.map(d => line(d.online ? 'ok' : 'wait', d.name, d.online ? 'Connected now' : `Last connected ${new Date(d.lastSeen).toLocaleString()}`,
       el('button', { class: 'btn', onclick: () => { if (confirm(`Remove “${d.name}”? It will need a new code to connect again.`)) act(`/api/devices/${d.id}/remove`); } }, 'Remove'))) : el('p', { class: 'dim' }, 'None yet.'));
   };

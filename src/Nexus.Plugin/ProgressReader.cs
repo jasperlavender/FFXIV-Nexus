@@ -11,6 +11,7 @@ using Achievement = FFXIVClientStructs.FFXIV.Client.Game.UI.Achievement;
 using Map = FFXIVClientStructs.FFXIV.Client.Game.UI.Map;
 using ContentsNote = FFXIVClientStructs.FFXIV.Client.Game.UI.ContentsNote;
 using Nexus.Protocol;
+using Nexus.Shared.Game;
 
 namespace Nexus.Plugin;
 
@@ -23,7 +24,11 @@ internal sealed unsafe class ProgressReader
     private readonly IDataManager data; private readonly ISeStringEvaluator text;
     // Order of the game's own table: seven base classes, Arcanist, the three companies, Rogue.
     private static readonly uint[] LogKeys = [1, 2, 3, 4, 5, 6, 7, 26, 100, 200, 300, 29];
-    private readonly Dictionary<(uint, int), QuestObjective[]> _objectives = [];
+    private readonly Dictionary<(uint, int), Step> _steps = [];
+    private sealed record Step(QuestObjective[] Objectives, string? About, string? Story);
+    private readonly Dictionary<uint, string?> _about = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Lumina.Text.ReadOnly.ReadOnlySeString?> _read = new();
+    private System.Threading.Tasks.Task _reading = System.Threading.Tasks.Task.CompletedTask;
     private uint[] _recipes = [], _gathering = [], _fish = [], _spear = [], _quests = [], _achievements = [];
     private readonly Dictionary<string, (int Hash, string Bits)> _bits = [];
     private readonly System.Threading.Tasks.Task _rows;
@@ -45,12 +50,12 @@ internal sealed unsafe class ProgressReader
         });
     }
 
-    public void Finish() { try { _rows.Wait(2000); } catch (AggregateException) { } }
+    public void Finish() { try { System.Threading.Tasks.Task.WaitAll([_rows, _reading], 2000); } catch (AggregateException) { } }
     public bool Ready => _rows.IsCompletedSuccessfully;
 
     public ProgressMsg Small(string who, long now)
     {
-        if (_who != who) { _who = who; _shared = null; _objectives.Clear(); _bits.Clear(); }
+        if (_who != who) { _who = who; _shared = null; _steps.Clear(); _about.Clear(); _bits.Clear(); }
         var bad = new List<string>();
         T? Try<T>(string name, Func<T?> read) where T : class { try { return read(); } catch (Exception) { bad.Add(name); return null; } }
         var ps = PlayerState.Instance();
@@ -147,21 +152,36 @@ internal sealed unsafe class ProgressReader
             if (w.QuestId == 0 || w.IsHidden) continue;
             var id = w.QuestId + 65536u;
             if (!data.GetExcelSheet<Quest>().TryGetRow(id, out var q)) continue;
-            if (!_objectives.TryGetValue((id, w.Sequence), out var o)) { if (_objectives.Count > 200) _objectives.Clear(); _objectives[(id, w.Sequence)] = o = Objectives(q, w.Sequence); }
+            if (!_steps.TryGetValue((id, w.Sequence), out var s)) { if (_steps.Count > 200) _steps.Clear(); _steps[(id, w.Sequence)] = s = ReadStep(q, w.Sequence); }
             // Each kind of quest has a row of map symbols: 3 is under way, 5 is ready to hand in.
             var icons = q.EventIconType.ValueNullable?.MapIconAvailable ?? 0;
-            list.Add(new(id, Plain(q.Name), w.Sequence, w.IsPriority, o, icons is >= 71000 and < 72000 ? icons + (w.Sequence == 255 ? 5u : 3u) : 0));
+            list.Add(new(id, Plain(q.Name), w.Sequence, w.IsPriority, s.Objectives, icons is >= 71000 and < 72000 ? icons + (w.Sequence == 255 ? 5u : 3u) : 0, s.About, s.Story));
         }
         return [.. list];
     }
 
-    private QuestObjective[] Objectives(Quest q, int sequence)
+    /// <summary>The game keeps each quest's texts in a sheet of its own. The keys tell what a line is for.</summary>
+    private Dictionary<string, Lumina.Text.ReadOnly.ReadOnlySeString>? Texts(string name)
     {
-        var name = q.Id.ExtractText();
         var under = name.LastIndexOf('_');
-        if (under < 0 || name.Length < under + 4) return [];
+        if (under < 0 || name.Length < under + 4) return null;
         var texts = new Dictionary<string, Lumina.Text.ReadOnly.ReadOnlySeString>();
         foreach (var r in data.GetExcelSheet<RawRow>(name: $"quest/{name.Substring(under + 1, 3)}/{name}")) texts.TryAdd(r.ReadStringColumn(0).ExtractText(), r.ReadStringColumn(1));
+        return texts;
+    }
+
+    private Step ReadStep(Quest q, int sequence)
+    {
+        var name = q.Id.ExtractText();
+        if (Texts(name) is not { } texts) return new([], null, null);
+        var entry = $"TEXT_{name.ToUpperInvariant()}_SEQ_";
+        var written = texts.Where(t => t.Key.StartsWith(entry, StringComparison.Ordinal) && !t.Value.IsEmpty && t.Value.ExtractText().Trim().Length > 0).Select(t => int.TryParse(t.Key.AsSpan(entry.Length), out var n) ? n : -1).ToArray();
+        string? Entry(int? n) => n is { } i && texts.TryGetValue($"{entry}{i:00}", out var s) ? Story(s) : null;
+        return new(Objectives(q, name, texts, sequence), Entry(0), Entry(QuestFacts.Entry(written, q.TodoParams.Select(t => (int)t.ToDoCompleteSeq), sequence)));
+    }
+
+    private QuestObjective[] Objectives(Quest q, string name, Dictionary<string, Lumina.Text.ReadOnly.ReadOnlySeString> texts, int sequence)
+    {
         var list = new List<QuestObjective>();
         for (var i = 0; i < q.TodoParams.Count; i++)
         {
@@ -175,10 +195,42 @@ internal sealed unsafe class ProgressReader
 
     private string Plain(Lumina.Text.ReadOnly.ReadOnlySeString s)
     {
+        var t = Filled(s).Replace('\n', ' ').Trim();
+        return t.Length > 300 ? t[..300] : t;
+    }
+
+    private string? Story(Lumina.Text.ReadOnly.ReadOnlySeString s)
+    {
+        var t = Filled(s).Trim();
+        return t.Length == 0 ? null : t.Length > GameLink.MaxStory ? t[..GameLink.MaxStory] : t;
+    }
+
+    /// <summary>The game fills in the character's name and picks the wording that fits them.</summary>
+    private string Filled(Lumina.Text.ReadOnly.ReadOnlySeString s)
+    {
         string t;
         try { t = text.Evaluate(s, default, null).ExtractText(); } catch (Exception) { t = s.ExtractText(); }
-        t = t.Replace("\r", "").Replace('\n', ' ').Trim();
-        return t.Length > 300 ? t[..300] : t;
+        return t.Replace("\r", "");
+    }
+
+    /// <summary>
+    /// Descriptions of quests that can be started. A zone can have dozens, so their files are read away from the
+    /// game's thread and the descriptions follow with the next look at the markers.
+    /// </summary>
+    private QuestNote[] Notes(List<QuestMark> marks)
+    {
+        var ids = marks.Where(m => m.Available).Select(m => m.Id).Distinct().ToArray(); var unread = new List<uint>(); var some = 15; // the rest follows at the next look
+        if (_about.Count > 500) { _about.Clear(); if (_reading.IsCompleted) _read.Clear(); }
+        foreach (var id in ids)
+            if (!_about.ContainsKey(id)) { if (!_read.TryGetValue(id, out var s)) unread.Add(id); else if (some-- > 0) _about[id] = s is { } t ? Story(t) : null; }
+        if (unread.Count > 0 && _reading.IsCompleted)
+            _reading = System.Threading.Tasks.Task.Run(() =>
+            {
+                foreach (var id in unread)
+                    try { _read[id] = data.GetExcelSheet<Quest>().TryGetRow(id, out var q) && q.Id.ExtractText() is var name && Texts(name)?.TryGetValue($"TEXT_{name.ToUpperInvariant()}_SEQ_00", out var s) == true ? s : (Lumina.Text.ReadOnly.ReadOnlySeString?)null; }
+                    catch (Exception) { _read[id] = null; } // a quest without a text file
+            });
+        return [.. ids.Where(id => _about.GetValueOrDefault(id) is not null).Select(id => new QuestNote(id, _about[id]!))];
     }
 
     /// <summary>The same lists the game's own map draws from. Quests that can be started are known only for areas the client has loaded.</summary>
@@ -189,7 +241,8 @@ internal sealed unsafe class ProgressReader
         foreach (ref var m in map->QuestMarkers) if (m.ObjectiveId != 0 && m.ShouldRender) Add(ref m, false);
         if (map->UnacceptedQuestMarkers.Count is > 0 and < 500)
             foreach (ref var m in map->UnacceptedQuestMarkers) if (m.ObjectiveId != 0) Add(ref m, true);
-        return new(territory, [.. list.Take(200)]);
+        if (list.Count > 200) list.RemoveRange(200, list.Count - 200);
+        return new(territory, [.. list], Notes(list));
 
         void Add(ref MarkerInfo m, bool available)
         {

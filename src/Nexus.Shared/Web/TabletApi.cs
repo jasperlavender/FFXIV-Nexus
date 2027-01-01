@@ -109,6 +109,8 @@ public sealed class TabletApi
         {
             "/api/map" => _data.Map(id) is { } m ? Json(new { map = m, floors = _data.Floors(id) }, Web) : new(404),
             "/api/marks" => Json(_activities.Marks(id), Hub.Json),
+            "/api/quest" => _activities.Quest(id, r.Query.Contains("all=true", StringComparison.Ordinal)) is { } quest ? Json(quest, Hub.Json) : new(404),
+            "/img/quest" => Image(_activities.QuestBanner(id), "image/jpeg"),
             "/img/map" => Image(_data.MapImage(id), "image/jpeg"),
             "/img/icon" => Image(_data.IconImage(id), "image/png"),
             _ => new(404),

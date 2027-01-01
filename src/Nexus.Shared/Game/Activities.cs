@@ -292,15 +292,15 @@ public sealed class Activities : IDisposable
         var (state, r) = Now(); var list = new List<object>();
         if (r?.Progress is not { } p || Tables(true) is not { } c) return new { state, list };
         bool On(Spot? s) => s is not null && s.Map == map && s.X >= 0;
-        void Add(string layer, Spot s, string name, string? text, bool locked = false, uint icon = 0) => list.Add(new { layer, x = s.X, y = s.Y, name, text, s.Area, place = s.Place, locked, icon });
+        void Add(string layer, Spot s, string name, string? text, bool locked = false, uint icon = 0, uint? quest = null) => list.Add(new { layer, x = s.X, y = s.Y, name, text, s.Area, place = s.Place, locked, icon, quest });
         // The game's own markers come first. The quest files fill in where it has none, such as on maps being browsed.
         var own = state == "live" ? Live(map) : [];
         foreach (var (m, s, r2) in own.OrderByDescending(x => x.Mark.Available))
         {
             var text = m.Available ? $"You can start this quest. Level {m.Level}." : p.Quests?.FirstOrDefault(q => q.Id == m.Id)?.Objectives.Select(o => o.Text).FirstOrDefault();
-            list.Add(new { layer = m.Available ? "open" : "quest", x = s.X, y = s.Y, name = Clean(m.Name), text = text is null ? null : Clean(text), area = false, place = s.Place, locked = false, radius = r2, icon = QuestIcon(m.Icon) ? m.Icon : p.Quests?.FirstOrDefault(q => q.Id == m.Id)?.Icon ?? 0 });
+            list.Add(new { layer = m.Available ? "open" : "quest", x = s.X, y = s.Y, name = Clean(m.Name), text = text is null ? null : Clean(text), area = false, place = s.Place, locked = false, radius = r2, quest = m.Id, icon = QuestIcon(m.Icon) ? m.Icon : p.Quests?.FirstOrDefault(q => q.Id == m.Id)?.Icon ?? 0 });
         }
-        foreach (var q in p.Quests ?? []) if (!own.Any(m => !m.Mark.Available && m.Mark.Id == q.Id)) foreach (var o in q.Objectives) foreach (var s in o.Levels.Select(_data.Level).Where(On)) Add("quest", s!, Clean(q.Name), Clean(o.Text), icon: q.Icon);
+        foreach (var q in p.Quests ?? []) if (!own.Any(m => !m.Mark.Available && m.Mark.Id == q.Id)) foreach (var o in q.Objectives) foreach (var s in o.Levels.Select(_data.Level).Where(On)) Add("quest", s!, Clean(q.Name), Clean(o.Text), icon: q.Icon, quest: q.Id);
         foreach (var b in p.Bills ?? [])
             if (b.Held && c.Bills.TryGetValue(b.HeldOrder, out var targets))
                 for (var i = 0; i < targets.Count; i++) { var have = i < b.Kills.Length ? b.Kills[i] : 0; if (have < targets[i].Need && On(targets[i].Spot)) Add("bill", targets[i].Spot!, targets[i].Name, $"{c.BillTypes.Find(t => t.Index == b.Index)?.Name}: {have} of {targets[i].Need}"); }
@@ -319,6 +319,44 @@ public sealed class Activities : IDisposable
             }
         }
         return new { state, list };
+    }
+
+    // ---- one quest --------------------------------------------------------------------------------
+
+    /// <summary>Only quests the character has accepted or can start right now. Asking for any other gives nothing away.</summary>
+    private (string State, Remembered? R, QuestProgress? Taken, QuestMark? Open) Known(uint id)
+    {
+        var (state, r) = Now();
+        var taken = r?.Progress?.Quests?.FirstOrDefault(q => q.Id == id);
+        return (state, r, taken, taken is null && state == "live" ? Live(null).Where(m => m.Mark.Available && m.Mark.Id == id).Select(m => m.Mark).FirstOrDefault() : null);
+    }
+
+    public byte[]? QuestBanner(uint id) => Known(id) is { Taken: null, Open: null } ? null : _data.QuestBanner(id);
+
+    /// <summary>
+    /// In Nexus Suite, opening the game's files takes seconds. Without <paramref name="open"/> the answer comes at once,
+    /// with everything already known, and "more" says that the rest is worth asking for.
+    /// </summary>
+    public object? Quest(uint id, bool open)
+    {
+        var (state, r, taken, start) = Known(id);
+        if (taken is null && start is null) return null;
+        var more = false; var f = _data.Quest(id, ref more, open); var done = Bits.From(r?.Logs?.Quests);
+        var todo = new List<object>();
+        foreach (var o in taken?.Objectives ?? []) { var spots = new List<object>(); foreach (var l in o.Levels) if (Place(_data.Level(l, ref more, open)) is { } place) spots.Add(place); todo.Add(new { text = Clean(o.Text), spots }); }
+        static string? Text(string? s) => s is null || Clean(s) is not { Length: > 0 } t ? null : t;
+        return new
+        {
+            id, state, more, accepted = taken is not null, ready = taken?.Sequence == 255, name = Clean(taken?.Name ?? start!.Name), icon = taken is not null ? taken.Icon : QuestIcon(start!.Icon) ? start.Icon : 0,
+            about = Text(taken is not null ? taken.About : _game.QuestMarks?.Notes?.FirstOrDefault(n => n.Id == id)?.About), story = Text(taken?.Story),
+            objectives = todo,
+            facts = f is null ? null : new
+            {
+                f.Kind, f.Repeats, banner = f.Banner != 0, f.Level, f.Needs, f.Giver, f.GiverPlace, f.Exp, f.ExpGrows, f.Gil, f.Items, f.ItemsNote, f.Choice, f.Unlocks, f.Secret,
+                // Only earlier quests this character has finished, so no other story is named.
+                before = f.Before.Where(b => b.Id > 65536 && done.Has(b.Id - 65536)).Select(b => b.Name).Distinct(),
+            },
+        };
     }
 
     public void Dispose() { _game.Changed -= OnChanged; Ready = null; _saver.Dispose(); Save(); }

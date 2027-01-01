@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>NexusBridge</AssemblyName>
     <RootNamespace>Nexus.Plugin</RootNamespace>
-    <Version>0.2.2.0</Version>
+    <Version>0.2.3.0</Version>
     <Author>Nexus</Author>
     <Name>Nexus</Name>
     <Punchline>Your live map, quests, FATEs, progress and friends on a tablet.</Punchline>

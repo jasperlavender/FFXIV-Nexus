@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Tapping a quest on the map, or a place in Activities, Quests, now opens the quest in full: its banner, description, current journal entry, objectives, rewards and requirements. Only the step you are on is shown, and rewards the game keeps secret stay secret.
+- The /nexus window has an "Open in browser" button next to the address, for using Nexus on this PC, such as on a second screen. Nexus Suite's settings page has one too.
+
 ## 0.2.2
 
 - Quests on the map now show the game's own icons, both the ones you can start and the ones you have accepted.

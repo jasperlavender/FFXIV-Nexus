@@ -164,7 +164,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             _nextMarks = now + 1500;
             var m = _progress.QuestMarks(_client.TerritoryType);
-            if (_lastMarks is null || _lastMarks.TerritoryId != m.TerritoryId || !_lastMarks.List.SequenceEqual(m.List)) { _lastMarks = m; _link.Send(new LinkFrame("questmarks", QuestMarks: m)); }
+            if (_lastMarks is null || _lastMarks.TerritoryId != m.TerritoryId || !_lastMarks.List.SequenceEqual(m.List) || !(_lastMarks.Notes ?? []).SequenceEqual(m.Notes ?? [])) { _lastMarks = m; _link.Send(new LinkFrame("questmarks", QuestMarks: m)); }
         }
         else if (now >= _nextLogs)
         {

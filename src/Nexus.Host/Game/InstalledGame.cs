@@ -65,9 +65,9 @@ public sealed class InstalledGame : IGameFiles
         lock (_gate)
         {
             _lastUse = Environment.TickCount64;
-            _closer.Change(Linger, Linger);
+            _closer.Change(Linger + TimeSpan.FromSeconds(1), Linger); // a little later, or the check could come a moment too early
             if (_for != folder) { _lumina = null; _for = folder; }
-            return _lumina ??= new Lumina.GameData(Path.Combine(folder, "sqpack"), new LuminaOptions { DefaultExcelLanguage = Language.English, CacheFileResources = false, PanicOnSheetChecksumMismatch = true });
+            return _lumina ??= new Lumina.GameData(Path.Combine(folder, "sqpack"), new LuminaOptions { DefaultExcelLanguage = Language.English, CacheFileResources = false, PanicOnSheetChecksumMismatch = true, LoadMultithreaded = true });
         }
     }
 

@@ -1,6 +1,7 @@
 // The live map: one canvas, redrawn only when something moved.
 import { el, icon, fill, setIcon, setText } from '/shared/dom.js';
 import { on, store, link } from './net.js';
+import { questBody, loadQuest } from './quest.js';
 import { fateLive, fateLeft, fateSummary, clock, gil, bus, prefs, seg, group, sheet, closeSheet, distance, yalms } from './common.js';
 
 const SIZE = 2048;
@@ -114,7 +115,8 @@ export function mapView() {
       // Places that share a name sit side by side instead of on top of each other.
       spots = j.list.map(s => { const k = `${s.x},${s.y}`, n = seen.get(k) ?? 0; seen.set(k, n + 1); return { ...s, n, id: `${s.layer}|${k}|${s.name}` }; });
       spotsState = j.state;
-      if (selected?.kind === 'spot') { const now = spots.find(s => s.id === selected.s.id); if (now) { selected.s = now; renderCard(); } }
+      if (selected?.s?.quest) refreshQuest();
+      else if (selected?.kind === 'spot') { const now = spots.find(s => s.id === selected.s.id); if (now) { selected.s = now; renderCard(); } }
     } catch { /* tried again with the next change */ }
     need();
   }
@@ -469,11 +471,57 @@ export function mapView() {
     return { x: selected.l.x, y: selected.l.y };
   }
 
-  function select(s) { selected = s; renderCard(); need(); }
+  function select(s) {
+    selected = s;
+    renderCard();
+    if (s?.s?.quest) { reveal(s.s); refreshQuest(); }
+    need();
+  }
+
+  // ---- quest panel -------------------------------------------------------------------------------
+  // The quest may move on, be handed in or be accepted while its panel is open.
+  async function refreshQuest() {
+    const s = selected, now = spots.filter(q => q.quest === s.s.quest);
+    if (now.length) s.s = now.find(q => q.x === s.s.x && q.y === s.s.y) ?? now[0];
+    for (const all of [false, true]) {
+      const d = await loadQuest(s.s.quest, all);
+      if (selected !== s || !alive) return;
+      if (d.gone && s.detail) return select(null);
+      if (!d.failed || !s.detail) s.detail = d;
+      renderCard();
+      if (!d.more) return;
+    }
+  }
+
+  // Puts the panel on the side away from the marker, and moves the map if the marker would still be covered.
+  function reveal(s) {
+    const g = glide ?? { x: cx, y: cy, z }, x = w / 2 + (s.x - g.x) * g.z, y = h / 2 + (s.y - g.y) * g.z, slim = node.classList.contains('slim');
+    card.classList.toggle('flip', slim ? y > h / 2 + 1 : x < w / 2 - 1);
+    node.classList.toggle('covered', card.classList.contains('flip'));
+    if (follow || card.hidden) return;
+    const c = card.getBoundingClientRect(), m = node.getBoundingClientRect(), flip = card.classList.contains('flip'), gap = 36;
+    let dx = 0, dy = 0;
+    if (slim) { const edge = m.height * .6 + 8; if (flip ? y < edge + gap : y > h - edge - gap) dy = y - (flip ? (h + edge) / 2 : (h - edge) / 2); }
+    else if (flip ? x > c.left - m.left - gap : x < c.right - m.left + gap) dx = x - (flip ? (c.left - m.left) / 2 : (c.right - m.left + w) / 2);
+    if (dx || dy) glideTo(g.x + dx / g.z, g.y + dy / g.z, g.z);
+  }
+
+  function renderQuest(s) {
+    const q = s.s, old = card.querySelector('.quest-scroll')?.scrollTop ?? 0;
+    const go = p => { const mark = { layer: q.layer, name: q.name, text: p.text, quest: q.quest, place: p.place }; if (p.map === info?.map.id) { goTo(p.x, p.y); select({ kind: 'spot', detail: s.detail, s: { ...mark, x: p.x, y: p.y, id: '' } }); } else bus.emit('locate', { mapId: p.map, x: p.x, y: p.y, mark }); };
+    const at = [q.area && q.place ? `Around ${q.place}` : coordText(info.map, q.x, q.y), !q.area && here() && store.pos && distance(info.map, q)].filter(Boolean).join('  ·  ');
+    card.classList.add('quest');
+    card.hidden = false;
+    fill(card, el('div', { class: 'quest-scroll' }, questBody(q, s.detail, at, info.map, go)), el('button', { class: 'round quest-close', 'aria-label': 'Close', onclick: () => select(null) }, icon('x')));
+    card.querySelector('.quest-scroll').scrollTop = old;
+  }
 
   function renderCard() {
     const s = selected;
+    if (!s?.s?.quest) node.classList.remove('covered');
     if (!s) { card.hidden = true; return; }
+    if (s.s?.quest) return renderQuest(s);
+    card.classList.remove('quest', 'flip');
     const body = [];
     if (s.kind === 'fate') {
       const f = store.fates?.list.find(q => q.id === s.id);
@@ -646,6 +694,7 @@ export function mapView() {
     if (!r.width || !r.height) return;
     const whole = z <= minZoom() * 1.001; // a whole-map view stays whole when the screen is resized
     w = r.width; h = r.height; dpr = Math.min(devicePixelRatio || 1, 1.5);
+    node.classList.toggle('slim', w < 760);
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     if (whole) z = minZoom();
     clampView();

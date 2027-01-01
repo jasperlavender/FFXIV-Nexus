@@ -48,7 +48,7 @@ ProgressMsg Progress(int kills) => new(Me, [new(1, 80), new(6, 30), new(8, 52), 
     [.. Enumerable.Range(0, 22).Select(i => new HuntBill(i, i < 14, i is 10 or 13, i == 10 ? 168u : i == 13 ? 208u : 0, i == 10 ? 169u : i == 13 ? 208u : 0, i == 10 ? [kills, 3, 0, 1, 1] : [0, 0, 0, 0, 0]))],
     new(true, false, Unix(400_000), 3, 4, [.. Enumerable.Range(0, 16).Select(i => new BingoTask((uint)(i + 1), i < 3 ? 2 : i == 3 ? 1 : 0))], [.. Enumerable.Range(0, 16).Select(i => i is 0 or 5 or 10)]),
     new(Unix(-7200), [new(813, 3, 20), new(814, 2, 5)]),
-    [new(68774, "Simulated: The Myth Takes Form", 1, true, [new("Simulated objective: speak with someone.", [7921981])], 71003), new(68777, "Simulated: Morsel of the Deep", 255, false, [new("Simulated objective: hand in.", [7925242])], 71025)],
+    [new(68774, "Simulated: The Myth Takes Form", 1, true, [new("Simulated objective: speak with someone.", [7921981])], 71003, "Simulated description of the first quest.", "Simulated journal entry for step one.\n\nIt has a second paragraph, long enough to wrap over more than one line on a tablet."), new(68777, "Simulated: Morsel of the Deep", 255, false, [new("Simulated objective: hand in.", [7925242])], 71025, "Simulated description of the second quest.")],
     [500], new(87, Unix(9000), 9, Unix(-60), null), []);
 await Send(new("progress", Progress: Progress(1)));
 await Send(new("logs", Logs: new(Me, Set(_ => true, 6000), Set(i => i % 3 == 0 && i < 150, 340), 2, Set(i => i % 2 == 0, 7000), Set(i => i % 4 == 0, 11000), Set(i => i % 5 == 0, 1600), Set(i => i % 5 == 0, 400), null)));
@@ -75,8 +75,9 @@ for (long tick = 0; ; tick++)
         [
             new(68774, "Simulated: The Myth Takes Form", 60495, 78, z.MapId, 119, -464, 60, false),
             new(70001, "Simulated: A Quest to Start", 71021, 79, z.MapId, -150, -60, 0, true),
-            new(70002, "Simulated: An Unlock Quest", 71141, 80, z.MapId, 250, 120, 0, true),
-        ])));
+            new(66746, "Simulated: An Unlock Quest", 71141, 15, z.MapId, 720, -420, 0, true),
+            new(65693, "Simulated: A Choice of Rewards", 71021, 10, z.MapId, -720, -380, 0, true),
+        ], [new(66746, "Simulated description of a quest you can start.")])));
     }
     if (!killed && s > 15) { killed = true; await Send(new("progress", Progress: Progress(3))); }
     var scale = 100f / z.SizeFactor;

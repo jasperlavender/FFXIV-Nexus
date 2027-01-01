@@ -27,8 +27,8 @@ export function activitiesView() {
   const veil = (locked, name, what = 'Not reached yet') => locked && !prefs.get().spoilers ? el('span', { class: 'dim' }, icon('eye-off', 'sm'), ` ${what}`) : name;
   const tick = f => { const n = el('span', { class: 'num' }); const u = () => setText(n, f()); u(); count.push(u); return n; };
   // One button per map, since a target can live in several places.
-  const where = (spots, name, text) => (spots ?? []).filter(Boolean).slice(0, 4).map(s => el('button', {
-    class: 'chip place', onclick: () => bus.emit('locate', { mapId: s.map, x: s.x, y: s.y, mark: { layer: 'quest', name, text, area: s.area, place: s.place }, from: node }),
+  const where = (spots, name, text, quest) => (spots ?? []).filter(Boolean).slice(0, 4).map(s => el('button', {
+    class: 'chip place', onclick: () => bus.emit('locate', { mapId: s.map, x: s.x, y: s.y, mark: { layer: 'quest', name, text, quest, area: s.area, place: s.place }, from: node }),
   }, icon('map-pin'), el('span', { class: 'ellipsis' }, [s.zone, s.place !== s.zone && s.place].filter(Boolean).join(', '))));
 
   function head(a) {
@@ -64,10 +64,10 @@ export function activitiesView() {
   // ---- quests ------------------------------------------------------------------------------------
   function quests(a) {
     if (!a.quests) return missing('Quest journal');
-    const open = a.open?.length > 0 && [el('h3', {}, 'You can start here'), el('div', { class: 'cards' }, a.open.map(q => el('div', { class: 'panel' }, el('div', { class: 'row' }, el('strong', { class: 'grow' }, q.name), el('span', { class: 'dim num' }, `Lv ${q.level}`)), el('div', { class: 'chips' }, where(q.spots, q.name, `You can start this quest. Level ${q.level}.`)))))];
+    const open = a.open?.length > 0 && [el('h3', {}, 'You can start here'), el('div', { class: 'cards' }, a.open.map(q => el('div', { class: 'panel' }, el('div', { class: 'row' }, el('strong', { class: 'grow' }, q.name), el('span', { class: 'dim num' }, `Lv ${q.level}`)), el('div', { class: 'chips' }, where(q.spots, q.name, `You can start this quest. Level ${q.level}.`, q.id)))))];
     return [!a.quests.length ? note('No active quests.') : el('div', { class: 'cards' }, [...a.quests].sort((x, y) => y.priority - x.priority || y.ready - x.ready).map(q => el('div', { class: 'panel' },
       el('div', { class: 'row' }, el('strong', { class: 'grow' }, q.name), q.priority && icon('star', 'fav sm'), q.ready && el('span', { class: 'tag' }, 'Hand in')),
-      q.objectives.length ? q.objectives.map(o => [el('p', { class: 'dim' }, o.text), el('div', { class: 'chips' }, where(o.spots, q.name, o.text))]) : el('p', { class: 'dim' }, 'The game gives no objective text for this step.')))),
+      q.objectives.length ? q.objectives.map(o => [el('p', { class: 'dim' }, o.text), el('div', { class: 'chips' }, where(o.spots, q.name, o.text, q.id))]) : el('p', { class: 'dim' }, 'The game gives no objective text for this step.')))),
     a.leves?.length > 0 && [el('h3', {}, 'Levequests'), a.leves.map(l => el('div', { class: 'item' }, l))], open];
   }
 

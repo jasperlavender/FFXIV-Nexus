@@ -81,8 +81,32 @@ public sealed class GameData
         return Cached($"map-{path.Replace('/', '-')}.jpg", () => RenderMap(path));
     }
 
-    // 60000 to 69999 are map, FATE and job symbols, 71000 to 71999 the quest markers.
-    public byte[]? IconImage(uint id) => id is not (>= 60000 and < 70000 or >= 71000 and < 72000) || Load() is null ? null : Cached($"icon-{id}.png", () => RenderIcon(id));
+    // 60000 to 69999 are map, FATE and job symbols, 71000 to 71999 the quest markers. Anything else only if an opened quest names it.
+    public byte[]? IconImage(uint id) => id is not (>= 60000 and < 70000 or >= 71000 and < 72000) && !_named.ContainsKey(id) || Load() is null ? null : Cached($"icon-{id}.png", () => RenderIcon(id));
+    private readonly ConcurrentDictionary<uint, bool> _named = new();
+
+    /// <summary>The fixed facts of a quest, read when someone opens it and then kept on disk.</summary>
+    /// <param name="unread">Set when they would have to be read from the game's files, and those aren't to be opened now.</param>
+    public QuestFacts? Quest(uint id, ref bool unread, bool open)
+    {
+        if (!open && Load() is not null && !File.Exists(Path.Combine(_cacheDir!, $"quest1-{id}.json"))) { unread = true; return null; }
+        return Quest(id);
+    }
+
+    public QuestFacts? Quest(uint id)
+    {
+        try
+        {
+            if (Load() is null || Cached($"quest1-{id}.json", () => QuestFacts.Read(Open(), id) is { } q ? JsonSerializer.SerializeToUtf8Bytes(q, JsonSerializerOptions.Web) : null) is not { } json) return null;
+            var f = JsonSerializer.Deserialize<QuestFacts>(json, JsonSerializerOptions.Web);
+            if (f is not null) { if (_named.Count > 5000) _named.Clear(); foreach (var i in f.Icons()) _named[i] = true; }
+            return f;
+        }
+        catch (Exception e) when (e is JsonException or IOException) { Log.Warn($"A quest's details could not be read: {e.Message}"); return null; }
+    }
+
+    /// <summary>The picture from the quest's journal page.</summary>
+    public byte[]? QuestBanner(uint id) => Quest(id) is { Banner: >= 100000 and < 200000 and var b } ? Cached($"banner-{b}.jpg", () => RenderBanner(b)) : null;
 
     public string? CacheFolder => _cacheDir;
 
@@ -201,6 +225,26 @@ public sealed class GameData
     /// The place behind an objective. Answers are kept on disk, because in the PC app a single new lookup means
     /// opening the game's files again, which takes seconds.
     /// </summary>
+    /// <param name="unread">Set when the answer would need the game's files, and those aren't to be opened now.</param>
+    public Spot? Level(uint id, ref bool unread, bool open)
+    {
+        if (open) return Level(id);
+        lock (_open) if (Load() is not null && _cacheDir is not null) KnownLevels();
+        if (_levels.TryGetValue(id, out var spot)) return spot;
+        unread = true;
+        return null;
+    }
+
+    private string KnownLevels()
+    {
+        var file = Path.Combine(_cacheDir!, $"places-{CatalogVersion}.json");
+        if (_levelsFrom == file) return file;
+        _levels.Clear(); _levelsFrom = file;
+        try { if (File.Exists(file)) foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<uint, Spot?>>(File.ReadAllText(file), JsonSerializerOptions.Web) ?? []) _levels[k] = v; }
+        catch (JsonException) { /* looked up again */ }
+        return file;
+    }
+
     public Spot? Level(uint id)
     {
         if (_levels.TryGetValue(id, out var known)) return known;
@@ -209,13 +253,7 @@ public sealed class GameData
             try
             {
                 if (Load() is null || _cacheDir is null) return null;
-                var file = Path.Combine(_cacheDir, $"places-{CatalogVersion}.json");
-                if (_levelsFrom != file)
-                {
-                    _levels.Clear(); _levelsFrom = file;
-                    try { if (File.Exists(file)) foreach (var (k, v) in JsonSerializer.Deserialize<Dictionary<uint, Spot?>>(File.ReadAllText(file), JsonSerializerOptions.Web) ?? []) _levels[k] = v; }
-                    catch (JsonException) { /* looked up again below */ }
-                }
+                var file = KnownLevels();
                 if (_levels.TryGetValue(id, out known)) return known;
                 var spot = _levels[id] = Game.Catalog.FromLevel(Open(), id);
                 File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(new Dictionary<uint, Spot?>(_levels), JsonSerializerOptions.Web));
@@ -235,7 +273,12 @@ public sealed class GameData
         var file = Path.Combine(_cacheDir!, name);
         lock (_fileLocks.GetOrAdd(name, _ => new Lock()))
         {
-            if (File.Exists(file)) return File.ReadAllBytes(file);
+            if (File.Exists(file))
+            {
+                // Remembers what is in use, so Trim removes what hasn't been looked at for longest.
+                if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1)) try { File.SetLastWriteTimeUtc(file, DateTime.UtcNow); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                return File.ReadAllBytes(file);
+            }
             byte[]? data;
             lock (_open)
             {
@@ -245,8 +288,23 @@ public sealed class GameData
             if (data is null) return null;
             File.WriteAllBytes(file + ".tmp", data);
             File.Move(file + ".tmp", file, true);
+            Trim(name[..name.IndexOf('-')]);
             return data;
         }
+    }
+
+    /// <summary>How many files of each kind stay on disk: about 5 MB of banners, and a few MB of symbols.</summary>
+    internal static readonly Dictionary<string, int> Keep = new() { ["banner"] = 80, ["quest1"] = 400, ["icon"] = 1500 };
+    private void Trim(string kind)
+    {
+        if (!Keep.TryGetValue(kind, out var most)) return;
+        try
+        {
+            var files = new DirectoryInfo(_cacheDir!).GetFiles($"{kind}-*");
+            if (files.Length <= most) return;
+            foreach (var f in files.Where(f => f.Extension != ".tmp").OrderBy(f => f.LastWriteTimeUtc).Take(files.Length - most * 4 / 5)) try { f.Delete(); } catch (IOException) { /* being read */ }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"Old pictures could not be removed: {e.Message}"); }
     }
 
     private byte[]? RenderMap(string path)
@@ -267,11 +325,32 @@ public sealed class GameData
             }
         }
         using var bmp = ToBitmap(px, top.Header.Width, top.Header.Height, PixelFormat.Format32bppRgb);
+        return Jpeg(bmp);
+    }
+
+    private static byte[] Jpeg(Bitmap bmp)
+    {
         using var ms = new MemoryStream();
         using var q = new EncoderParameters(1);
         q.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 86L);
         bmp.Save(ms, ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid), q);
         return ms.ToArray();
+    }
+
+    /// <summary>Banners are 1128 x 360 with about 12 soft pixels around. Those are cut off, and the rest is made small enough for a tablet.</summary>
+    private byte[]? RenderBanner(uint id)
+    {
+        var g = Open();
+        var t = g.GetFile<TexFile>($"ui/icon/{id / 1000 * 1000:D6}/{id:D6}_hr1.tex");
+        if (t is null || t.Header.Width < 400 || t.Header.Height < 100) return null;
+        using var whole = ToBitmap(t.ImageData, t.Header.Width, t.Header.Height, PixelFormat.Format32bppRgb);
+        using var small = new Bitmap(736, 224, PixelFormat.Format24bppRgb);
+        using (var to = Graphics.FromImage(small))
+        {
+            to.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic; to.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            to.DrawImage(whole, new Rectangle(0, 0, small.Width, small.Height), new Rectangle(12, 12, whole.Width - 24, whole.Height - 24), GraphicsUnit.Pixel);
+        }
+        return Jpeg(small);
     }
 
     private byte[]? RenderIcon(uint id)

@@ -16,6 +16,8 @@
 - The plugin never writes to the game, never calls the client's `Request…` functions, and checks every game pointer before use. A mistake there closes the player's game.
 - Game reads happen on the game's update thread, at a low fixed rate, and only while someone is looking. Everything else happens elsewhere.
 - A new optional message doesn't need a new `GameLink.Version`. Raise it only when an older half would misread something, because the two halves update at different times.
+- Quest texts come from the plugin, one step at a time, and `QuestFacts.Entry` decides which journal entry belongs to a step. Never send or read a later one. The quest routes answer only for quests the character has accepted or can start.
+- Pictures are read from the player's own game files when a screen shows them. Never put game files in the repository or a download. `GameData.Keep` limits how many stay on disk. Raise the number in `quest1` when `QuestFacts` changes.
 - Unknown settings must survive a save, because the other half may be newer.
 
 ## Tests

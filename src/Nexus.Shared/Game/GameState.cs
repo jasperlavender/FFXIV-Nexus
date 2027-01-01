@@ -74,7 +74,8 @@ public sealed class GameState
                 lock (_gate) Progress = p;
                 Raise("activities");
                 return true;
-            case "questmarks" when f.QuestMarks is { } q && q.List.Length <= 200 && q.List.All(m => Short(m.Name) && Finite(m.X, m.Z, 0, 0) && m.Radius is >= 0 and <= 500):
+            case "questmarks" when f.QuestMarks is { } q && q.List.Length <= 200 && q.List.All(m => Short(m.Name) && Finite(m.X, m.Z, 0, 0) && m.Radius is >= 0 and <= 500)
+                && (q.Notes ?? []).Length <= 200 && (q.Notes ?? []).All(n => n.About.Length <= GameLink.MaxStory):
                 lock (_gate) QuestMarks = q;
                 Raise("activities");
                 return true;
@@ -106,7 +107,7 @@ public sealed class GameState
         && p.Challenge is null or { Done.Length: <= 1000, Counts.Length: <= 100 } && p.HuntingLog is null or { Length: <= 20 } && (p.HuntingLog ?? []).All(h => h.Counts.Length <= 20 && h.Counts.All(c => c.Length <= 8))
         && (p.Bills ?? []).Length <= 64 && (p.Bills ?? []).All(b => b.Kills.Length <= 8) && p.Bingo is null or { Tasks.Length: <= 16, Grid: null or { Length: 16 } }
         && p.SharedFates is null or { Zones.Length: <= 64 } && (p.Leves ?? []).Length <= 64 && (p.Quests ?? []).Length <= 64
-        && (p.Quests ?? []).All(q => Short(q.Name) && q.Objectives.Length <= 32 && q.Objectives.All(o => o.Text.Length <= 400 && o.Levels.Length <= 32));
+        && (p.Quests ?? []).All(q => Short(q.Name) && (q.About ?? "").Length <= GameLink.MaxStory && (q.Story ?? "").Length <= GameLink.MaxStory && q.Objectives.Length <= 32 && q.Objectives.All(o => o.Text.Length <= 400 && o.Levels.Length <= 32));
     private static bool Good(SocialMember m) => Who(m.Key) && Short(m.Name) && Short(m.World) && Short(m.Now) && Short(m.Area) && Short(m.Job) && Short(m.Status) && Short(m.Tag);
 
     private static bool Good(PartyMember m) =>

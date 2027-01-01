@@ -16,6 +16,8 @@ public static class GameLink
     public const int Oldest = 1;
     public const string DefaultPipe = "nexus-game-v1";
     public const int MaxLineChars = 512 * 1024;
+    /// <summary>Longest journal text passed on. The longest one in the game has fewer than 3800 characters.</summary>
+    public const int MaxStory = 4000;
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -112,8 +114,11 @@ public sealed record BingoTask(uint Order, int State);
 /// <summary>The client only has this after the Shared FATE window was open. At is when it was read.</summary>
 public sealed record SharedFateProgress(long At, SharedFateZone[] Zones);
 public sealed record SharedFateZone(uint Territory, int Rank, int Progress);
-/// <summary>Sequence 255 means ready to hand in. Text is already in the game's language.</summary>
-public sealed record QuestProgress(uint Id, string Name, int Sequence, bool Priority, QuestObjective[] Objectives, uint Icon = 0);
+/// <summary>
+/// Sequence 255 means ready to hand in. Text is already in the game's language. About is the quest's description and
+/// Story the journal entry of the current step. Texts of later steps never leave the game.
+/// </summary>
+public sealed record QuestProgress(uint Id, string Name, int Sequence, bool Priority, QuestObjective[] Objectives, uint Icon = 0, string? About = null, string? Story = null);
 public sealed record QuestObjective(string Text, uint[] Levels);
 /// <summary>Times are Unix seconds. Null means the game doesn't know yet.</summary>
 public sealed record TimerInfo(int? Leves, long? NextLeves, int? Societies, long? NextMap, long? ChallengeReset);
@@ -128,6 +133,8 @@ public sealed record SocialMember(string Key, string Name, string World, string?
 public sealed record GroupsMsg(string? FreeCompany, string[] Linkshells, string[] CrossLinkshells);
 
 /// <summary>The quest markers the game itself puts on its map: accepted quests, and quests that can be started now.</summary>
-public sealed record QuestMarksMsg(uint TerritoryId, QuestMark[] List);
+public sealed record QuestMarksMsg(uint TerritoryId, QuestMark[] List, QuestNote[]? Notes = null);
+/// <summary>The description of a quest that can be started. Arrives a moment after its marker.</summary>
+public sealed record QuestNote(uint Id, string About);
 /// <summary>Id is the quest's row. Radius is in yalms, 0 for a single spot.</summary>
 public sealed record QuestMark(uint Id, string Name, uint Icon, int Level, uint MapId, float X, float Z, float Radius, bool Available);

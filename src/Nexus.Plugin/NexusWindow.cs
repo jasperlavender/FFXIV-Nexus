@@ -17,7 +17,7 @@ public sealed class NexusWindow : Window
 {
     private static readonly Vector4 Good = new(0.45f, 0.85f, 0.55f, 1), Wait = new(0.95f, 0.75f, 0.35f, 1), Dim = new(0.65f, 0.68f, 0.72f, 1);
     private readonly LinkSender _link; private readonly TabletHost _host;
-    private string? _note, _confirm;
+    private string? _note, _confirm; private bool _browser;
     // Read at most once a second, off the game's thread, because these touch disk and network settings.
     private long _next; private volatile Facts? _facts; private volatile bool _reading;
     private sealed record Facts(PairedDevice[] Devices, string[] Adapters, string? Adapter, string Firewall, string? Fingerprint);
@@ -52,11 +52,20 @@ public sealed class NexusWindow : Window
             ImGui.PushStyleColor(ImGuiCol.Text, Dim); ImGui.TextWrapped("Lets devices on your own home network open Nexus. Nothing is opened to the internet."); ImGui.PopStyleColor();
         }
 
-        Title("1. Open this address on your tablet");
+        Title("1. Open this address on your tablet, or in a browser on this PC");
         if (tabs.Tablet.Url is { } url)
         {
             ImGui.TextUnformatted(url); ImGui.SameLine();
             if (ImGui.SmallButton("Copy")) ImGui.SetClipboardText(url);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Open in browser")) { _browser = true; Try(() => Open(url, ""), null); }
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Opens Nexus as a tab in this PC's own browser, for example on a second screen.\nPair it once, like a tablet.");
+            if (_browser)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Dim);
+                ImGui.TextWrapped("The browser may warn that this address isn't private, because its certificate was made on this PC. For this address, you can choose to go on. Then pair it below, like a tablet.");
+                ImGui.PopStyleColor();
+            }
         }
         else ImGui.TextColored(Wait, "No home network connection found.");
         ImGui.PushStyleColor(ImGuiCol.Text, Dim);
