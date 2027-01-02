@@ -1,0 +1,8 @@
+body { font: 18px/1.5 system-ui, sans-serif; color: #e6ecf3; background: #0a0f17; margin: 0; }
+main { max-width: 680px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 30px; margin: 12px 0 6px; } h2 { font-size: 21px; margin: 0 0 4px; }
+section { background: #151e2a; border-radius: 16px; padding: 18px 20px; margin: 20px 0; }
+ol { margin: 8px 0 0; padding-left: 24px; } li { margin: 14px 0; }
+a { color: #6fc7ee; } .dim { color: #9aa7b6; margin: 4px 0; }
+.btn { display: inline-block; background: #6fc7ee; color: #06222f; font-weight: 600; text-decoration: none; padding: 9px 18px; border-radius: 12px; margin: 2px 6px 2px 0; }
+code { font: 15px/1.6 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }

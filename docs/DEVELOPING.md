@@ -20,10 +20,14 @@
 - Pictures are read from the player's own game files when a screen shows them. Never put game files in the repository or a download. `GameData.Keep` limits how many stay on disk. Raise the number in `quest1` when `QuestFacts` changes.
 - Unknown settings must survive a save, because the other half may be newer.
 
+- The tablet port answers unencrypted requests only through `SetupPage`: the steps for a new device and the public half of the certificate. Never add anything private there.
+- `Updater` installs only the version found by the check, from this repository's releases, after comparing `SHA256SUMS.txt`, and only when the user presses the button. Keep the names of the release files as they are, or older versions can't update.
+
 ## Tests
 
 - `dotnet run --project tests/Nexus.Tests -c Release`: unit tests. Those that need the game's files skip themselves without it.
 - `tests/ui/*.py`: the tablet page in a hidden Edge window. Needs Python with `websocket-client`, a Release build of `Nexus.Host`, `Nexus.Simulator` and `tests/Nexus.PluginStage`, and the `DOTNET_ROOT` variable. Set `NEXUS_STAGE=plugin` to run a test against the plugin's own server. `test_handover.py` covers both halves together.
+- `tests/ui/test_reconnect.py` puts a relay between the page and Nexus that loses connections silently, as a sleeping tablet does. iPads can also get stuck in a way only a new page cures ([WebKit bug 308073](https://bugs.webkit.org/show_bug.cgi?id=308073)).
 - `tests/setup/test_setup.ps1`: installing, updating, going back and removing, inside a temporary folder.
 
 GitHub can only run the unit tests, so run the others before publishing.

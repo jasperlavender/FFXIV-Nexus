@@ -1,6 +1,6 @@
 // The live map: one canvas, redrawn only when something moved.
 import { el, icon, fill, setIcon, setText } from '/shared/dom.js';
-import { on, store, link } from './net.js';
+import { on, store, link, get } from './net.js';
 import { questBody, loadQuest } from './quest.js';
 import { fateLive, fateLeft, fateSummary, clock, gil, bus, prefs, seg, group, sheet, closeSheet, distance, yalms } from './common.js';
 
@@ -18,7 +18,7 @@ const infos = new Map(), pics = new Map(), marks = new Map();
 
 export async function mapInfo(id) {
   if (infos.has(id)) return infos.get(id);
-  const r = await fetch(`/api/map/${id}`);
+  const r = await get(`/api/map/${id}`);
   if (!r.ok) throw new Error('map');
   const j = await r.json();
   infos.set(id, j);
@@ -30,9 +30,11 @@ function picture(id) {
   if (p) { pics.delete(id); pics.set(id, p); return p; }
   p = new Promise((ok, bad) => {
     const i = new Image();
-    i.onload = () => ok(i);
-    i.onerror = () => { pics.delete(id); bad(new Error('picture')); };
-    i.src = `/img/map/${id}`;
+    const fail = () => { clearTimeout(limit); if (pics.get(id) === p) pics.delete(id); i.onload = i.onerror = null; bad(new Error('picture')); };
+    const limit = setTimeout(() => { fail(); i.src = ''; }, 30000);
+    i.onload = () => { clearTimeout(limit); ok(i); };
+    i.onerror = fail;
+    i.src = `/img/map/${id}?2`; // the number makes tablets forget the all-black maps of 0.2.3 and older
   });
   pics.set(id, p);
   // Each decoded map takes about 16 MB, so only the last three are kept.
@@ -109,7 +111,7 @@ export function mapView() {
     if (!id || !extras().length) { spots = []; spotsFor = 0; return need(); }
     if (spotsFor !== id) { spots = []; spotsFor = id; }
     try {
-      const j = await (await fetch(`/api/marks/${id}`)).json();
+      const j = await (await get(`/api/marks/${id}`)).json();
       if (mine !== spotsLoad || !alive) return;
       const seen = new Map();
       // Places that share a name sit side by side instead of on top of each other.
@@ -145,13 +147,14 @@ export function mapView() {
       if (!manual && store.pos) moved(store.pos, true);
       party();
       places();
-      empty.hidden = true;
+      empty.hidden = true; missed = 0;
       header();
     } catch {
       if (mine !== loading) return;
       shown = 0;
       if (!info) problem(store.game?.problem ?? 'This map could not be loaded.');
-      if (link.up) setTimeout(() => { if (alive && !info) sync(); }, 5000);
+      // The live map is tried again, less and less often in case this zone has no map at all.
+      if (!manual) { zoneId = 0; again = setTimeout(() => { if (alive && link.up && !zoneId) sync(); }, Math.min(60000, 4000 * 2 ** missed++)); }
     } finally {
       if (mine === loading) node.classList.remove('loading');
       need();
@@ -635,7 +638,7 @@ export function mapView() {
     const list = el('div', { class: 'list' }), box = el('input', { type: 'search', placeholder: 'Search maps', autocomplete: 'off', spellcheck: 'false' });
     sheet('Maps', [el('label', { class: 'search' }, icon('search'), box), list]);
     fill(list, el('p', { class: 'dim' }, 'Loading…'));
-    try { all ??= await (await fetch('/api/maps')).json(); } catch { all = null; }
+    try { all ??= await (await get('/api/maps')).json(); } catch { all = null; }
     if (!all?.length) { all = null; return fill(list, el('p', { class: 'dim' }, store.game?.problem ?? 'Maps are not available right now.')); }
     const render = () => {
       const q = box.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -651,7 +654,7 @@ export function mapView() {
   }
 
   // ---- live data ---------------------------------------------------------------------------------
-  let zoneId = 0;
+  let zoneId = 0, missed = 0, again = 0;
   function sync() {
     const g = store.game, id = g?.zone?.mapId ?? 0;
     if (id && (id !== zoneId || !info)) { zoneId = id; show(id); }
@@ -706,6 +709,6 @@ export function mapView() {
 
   return {
     node, topics: ['pos', 'fates', 'teleports', 'party', 'marks'],
-    destroy() { alive = false; cancelAnimationFrame(frame); clearTimeout(tapTimer); size.disconnect(); offs.forEach(f => f()); },
+    destroy() { alive = false; clearTimeout(again); cancelAnimationFrame(frame); clearTimeout(tapTimer); size.disconnect(); offs.forEach(f => f()); },
   };
 }

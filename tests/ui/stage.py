@@ -23,10 +23,11 @@ class Stage:
     def start(self):
         (self.data / "admin-url.txt").unlink(missing_ok=True)
         self.host = subprocess.Popen([str(HOST), "--no-tray", "--print-admin-url"], env=self.env)
-        for _ in range(100):
+        for _ in range(300): # usually two seconds, longer on a busy PC
             if (self.data / "admin-url.txt").exists(): break
             if self.host.poll() is not None: raise RuntimeError(f"Nexus exited with {self.host.returncode}")
             time.sleep(.1)
+        else: self.host.kill(); raise RuntimeError("Nexus didn't start within 30 seconds")
         time.sleep(.1)
         self.admin_url = (self.data / "admin-url.txt").read_text()
 

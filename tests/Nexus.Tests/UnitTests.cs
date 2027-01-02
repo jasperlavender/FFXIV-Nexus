@@ -308,6 +308,19 @@ public class GameDataTests
         Assert.Null(d.MapImage(999999));
         Assert.True(d.Search().Count > 200);
 
+        // These have a second layer that is entirely black, which must not turn the whole map black. Kholusia's is a real one.
+        foreach (var id in new uint[] { 192, 193, 194, 219, 257, 290, 863, 492 })
+        {
+            using var map = new System.Drawing.Bitmap(new MemoryStream(d.MapImage(id)!));
+            var light = 0; for (var x = 0; x < 2048; x += 32) for (var y = 0; y < 2048; y += 32) if (map.GetPixel(x, y).GetBrightness() > .15f) light++;
+            Assert.True(light > 300, $"map {id} is dark ({light})");
+        }
+
+        // Black pictures saved by older versions are removed and never shown.
+        var old = Path.Combine(d.CacheFolder!, "map-r2t2-00.jpg"); File.WriteAllBytes(old, [1]);
+        var d3 = new GameData(t.Paths, new InstalledGame(new ConfigStore(t.Paths), null), null);
+        Assert.Equal(d.MapImage(219), d3.MapImage(219)); Assert.False(File.Exists(old));
+
         // A second start must come from the cache, without opening the game files again.
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var d2 = new GameData(t.Paths, new InstalledGame(new ConfigStore(t.Paths), null), null);

@@ -22,7 +22,7 @@ public sealed class Hub : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly ConfigStore _config; private readonly GameState _game; private readonly GameData _data;
     private readonly Pairing _pairing; private readonly Activities _activities; private readonly IPcControls? _pc;
-    private readonly Task _events, _lookups, _samples;
+    private readonly Task _events, _lookups, _samples, _pings;
 
     public Hub(ConfigStore config, GameState game, GameData data, Pairing pairing, Activities activities, IPcControls? pc)
     {
@@ -34,6 +34,7 @@ public sealed class Hub : IAsyncDisposable
         _events = Task.Run(() => EventLoop([.. Topics.Except(Lookups)], _wake));
         _lookups = Task.Run(() => EventLoop(Lookups, _wakeLookups));
         _samples = Task.Run(SampleLoop);
+        _pings = Task.Run(PingLoop);
     }
 
     public int Count => _clients.Count;
@@ -95,9 +96,16 @@ public sealed class Hub : IAsyncDisposable
                     if (n % 2 == 0) { await Send("monitor"); await Send("tiles"); }
                     if (n % 3 == 0) await Send("apps");
                 }
-                if (n % 16 == 0) foreach (var c in _clients.Values) c.Post("ping", "{\"t\":\"ping\"}"u8.ToArray());
             }
         }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Separate from the samples: a sound or hardware reading that takes long must not make a tablet think the PC is gone.</summary>
+    private async Task PingLoop()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+        try { while (await timer.WaitForNextTickAsync(_stop.Token)) foreach (var c in _clients.Values) c.Post("ping", "{\"t\":\"ping\"}"u8.ToArray()); }
         catch (OperationCanceledException) { }
     }
 
@@ -144,15 +152,19 @@ public sealed class Hub : IAsyncDisposable
         _clients[c.Id] = c;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(aborted, _stop.Token, c.Closed);
         var sender = c.SendLoop(linked.Token);
+        var began = DateTime.UtcNow; var why = "it left";
+        Log.Info($"\"{device.Name}\" connected.");
         try
         {
             c.Post("hello", JsonSerializer.SerializeToUtf8Bytes(new { t = "hello", device = device.Name, version = NexusInfo.Version, pc = _pc is not null, layout = _config.Read(c => c.Devices.Find(d => d.Id == device.Id)?.Layout) }, Json));
             await Receive(c, linked.Token);
         }
-        catch (Exception e) when (e is OperationCanceledException or WebSocketException) { }
+        catch (OperationCanceledException) { why = c.Stalled ? "it stopped taking data" : _stop.IsCancellationRequested ? "Nexus is stopping" : aborted.IsCancellationRequested ? "the connection was lost" : "Nexus closed it"; }
+        catch (WebSocketException) { why = "the connection was lost"; }
         finally
         {
             _clients.TryRemove(c.Id, out _);
+            Log.Info($"\"{device.Name}\" disconnected after {(DateTime.UtcNow - began).TotalMinutes:0.0} minutes: {why}.");
             await c.Finish();
             try { await sender; } catch (Exception e) when (e is OperationCanceledException or WebSocketException or ObjectDisposedException) { }
         }
@@ -206,6 +218,7 @@ public sealed class Hub : IAsyncDisposable
                 _config.Update(cfg => { cfg.Favorites.Remove(who); if (on && cfg.Favorites.Count < 300) cfg.Favorites.Add(who); }, notify: false);
                 MarkDirty("social");
                 return;
+            case "ping": Reply(c, m, new(true, "")); return;
             case "pong": return;
             default:
                 if (_pc is null)
@@ -230,7 +243,7 @@ public sealed class Hub : IAsyncDisposable
     {
         _game.Changed -= OnGame; _activities.Ready -= OnReady; _config.Changed -= OnConfig; _pairing.Revoked -= OnRevoked;
         await _stop.CancelAsync();
-        await Task.WhenAll(_events, _lookups, _samples);
+        await Task.WhenAll(_events, _lookups, _samples, _pings);
     }
 
     private sealed class Client(WebSocket socket, string deviceId)
@@ -251,6 +264,9 @@ public sealed class Hub : IAsyncDisposable
             try { _signal.Release(); } catch (SemaphoreFullException) { }
         }
 
+        public bool Stalled { get; private set; }
+        private static readonly TimeSpan SendLimit = TimeSpan.FromSeconds(20);
+
         public void Close(int code) { _code = code; _closed.Cancel(); }
 
         public async Task SendLoop(CancellationToken ct)
@@ -259,7 +275,14 @@ public sealed class Hub : IAsyncDisposable
             {
                 await _signal.WaitAsync(ct);
                 foreach (var k in _pending.Keys)
-                    if (_pending.TryRemove(k, out var b)) await Socket.SendAsync(b, WebSocketMessageType.Text, true, ct);
+                {
+                    if (!_pending.TryRemove(k, out var b)) continue;
+                    // A sleeping tablet can hold a connection open without reading from it. That would never end by itself.
+                    using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    limit.CancelAfter(SendLimit);
+                    try { await Socket.SendAsync(b, WebSocketMessageType.Text, true, limit.Token); }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested) { Stalled = true; Close(1001); return; }
+                }
             }
         }
 

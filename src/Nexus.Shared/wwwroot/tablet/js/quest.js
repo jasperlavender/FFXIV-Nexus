@@ -1,11 +1,12 @@
 // One quest in full, laid out after the game's own journal. Only the current step is ever shown, because later ones never arrive.
 import { el, icon } from '/shared/dom.js';
+import { get } from './net.js';
 import { gil } from './common.js';
 
 /** Resolves with the quest, or { gone } when it is neither accepted nor startable, or { failed }. Without all, slow parts may be left out. */
 export async function loadQuest(id, all) {
   try {
-    const r = await fetch(`/api/quest/${id}${all ? '?all=true' : ''}`);
+    const r = await get(`/api/quest/${id}${all ? '?all=true' : ''}`);
     return r.ok ? await r.json() : r.status === 404 ? { gone: true } : { failed: true };
   } catch { return { failed: true }; }
 }

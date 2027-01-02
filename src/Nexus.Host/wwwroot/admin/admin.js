@@ -11,11 +11,11 @@ const VIEWS = { map: 'Map', fates: 'FATEs', teleports: 'Teleports', activities: 
 const MEDIA = { playpause: 'Play or pause', next: 'Next track', prev: 'Previous track', stop: 'Stop' };
 
 let state = null, choices = null, symbols = [], tab = location.hash.slice(1) || 'tablet';
-let deck = null, page = 0, chosen = null;
+let deck = null, page = 0, chosen = null, updating = false;
 
 async function call(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (r.status === 401) { fill(app, el('main', {}, el('h2', {}, 'This page has closed'), el('p', { class: 'dim' }, 'Nexus was restarted. Open settings again from the tray icon.'))); throw new Error('session'); }
+  if (r.status === 401) { fill(app, el('main', {}, el('h2', {}, updating ? 'Nexus has restarted' : 'This page has closed'), el('p', { class: 'dim' }, updating ? 'Open settings again from the tray icon. The first page says whether the update worked. Tablets reconnect by themselves.' : 'Nexus was restarted. Open settings again from the tray icon.'))); throw new Error('session'); }
   const j = r.headers.get('content-type')?.includes('json') ? await r.json() : null;
   if (!r.ok) throw Object.assign(new Error(j?.problem ?? 'That didn’t work.'), { shown: true });
   return j;
@@ -36,20 +36,39 @@ function show(t) {
 
 let live = null; // redraws the open tab when the state changes
 async function poll() {
-  try { state = await call('/api/state'); live?.(); } catch (e) { if (e.message === 'session') return; }
+  try { state = await call('/api/state'); updating = state.update?.phase === 'install'; live?.(); } catch (e) { if (e.message === 'session') return; }
   setTimeout(poll, document.hidden ? 5000 : 1500);
 }
 
 const line = (kind, title, text, more) => el('div', { class: `status ${kind}` }, icon(kind === 'ok' ? 'check' : kind === 'bad' ? 'triangle-alert' : 'clock'),
   el('div', { class: 'grow' }, el('strong', {}, title), text && el('div', { class: 'dim' }, text)), more);
 
+// ---- updates ---------------------------------------------------------------------------------------
+function updateLines(s) {
+  const u = s.update, busy = u?.phase === 'download' || u?.phase === 'install', out = [];
+  if (s.updated && !busy) out.push(s.updated.ok ? line('ok', `Updated to Nexus ${s.updated.version}`, 'The game plugin updates separately, in /xlplugins.')
+    : line('bad', `The update to ${s.updated.version} didn’t work`, `This is still version ${s.version}, with your settings unchanged. Diagnostics has the details.`));
+  if (!u) return out;
+  const site = () => el('a', { class: 'btn', href: u.page, target: '_blank', rel: 'noreferrer' }, 'Open the download page');
+  if (u.phase === 'download') out.push(line('wait', `Downloading Nexus ${u.version}`, `${u.percent}%`));
+  else if (u.phase === 'install') out.push(line('wait', `Installing Nexus ${u.version}`, 'Nexus closes and starts again by itself, in about half a minute. Tablets reconnect on their own.'));
+  else if (!u.possible) out.push(line('wait', `Nexus ${u.version} is available`, 'Your settings and tablets stay when you update.', site()));
+  else if (u.phase === 'failed') out.push(line('bad', 'The update didn’t work', u.problem, el('div', { class: 'row' }, el('button', { class: 'btn main', onclick: () => act('/api/update/install') }, 'Try again'), site())));
+  else out.push(line('wait', `Nexus ${u.version} is available`, 'Your settings and tablets stay. FFXIV can keep running.', el('button', { class: 'btn main', onclick: () => act('/api/update/install') }, 'Update now')));
+  return out;
+}
+
 // ---- tablet ----------------------------------------------------------------------------------------
 function tabletTab() {
   const pair = el('div'), devs = el('div'), checks = el('div'), trust = el('div');
   fill(main, el('section', {}, el('h2', {}, 'Tablet'), checks, el('h3', {}, 'New tablet: trust this PC first'), trust, el('h3', {}, 'Pair a tablet'), pair, el('h3', {}, 'Paired tablets'), devs));
-  let key = '', print = null, kind = 'android';
+  let key = '', print = null, address = null, kind = 'android', byFile = false;
   const steps = () => fill(trust, el('div', { class: 'pairbox' },
-    el('p', {}, 'Nexus encrypts its connection with a certificate made on this PC. The tablet needs a copy once. It isn’t secret, so any way of sending it is fine.'),
+    el('p', {}, 'Nexus encrypts its connection with a certificate made on this PC. A new tablet gets it once, straight from this PC. On the tablet, open this address and follow the steps there:'),
+    el('p', { class: 'address' }, el('code', {}, address ?? '(no home network)')),
+    el('p', { class: 'dim' }, 'It begins with http, without an s. Use Safari on an iPad and Chrome on Android, on the same Wi-Fi as this PC. Then make a code below.'),
+    print && el('p', { class: 'dim' }, 'That page shows a certificate fingerprint, which should be: ', el('code', {}, print)),
+    el('details', { open: byFile, ontoggle: e => { byFile = e.target.open; } }, el('summary', {}, 'Send the certificate as a file instead'),
     el('div', { class: 'tabs', style: { 'margin-top': '14px' } }, [['android', 'Android tablet'], ['ipad', 'iPad']].map(([k, n]) => el('button', { class: k === kind ? 'on' : '', onclick: () => { kind = k; steps(); } }, n))),
     el('ol', {}, kind === 'android' ? [
       el('li', {}, el('a', { class: 'btn', href: '/api/certificate', download: 'nexus-certificate.crt' }, 'Save the certificate'), ' and copy it to the tablet, by USB cable, Quick Share or email.'),
@@ -59,17 +78,16 @@ function tabletTab() {
       el('li', {}, el('a', { class: 'btn', href: '/api/certificate', download: 'nexus-certificate.crt' }, 'Save the certificate'), ' and send it to the iPad, by email or iCloud Drive. Open it there.'),
       el('li', {}, 'In Settings, open Profile Downloaded and install it.'),
       el('li', {}, 'In Settings > General > About > Certificate Trust Settings, turn on Nexus Local CA.'),
-      el('li', {}, 'Open the address below in Safari, choose Share > Add to Home Screen, and pair inside the new Home Screen app.')]),
-    print && el('p', { class: 'dim' }, 'Certificate SHA-256, if you want to compare it on the tablet: ', el('code', {}, print))));
+      el('li', {}, 'Open the address below in Safari, choose Share > Add to Home Screen, and pair inside the new Home Screen app.')]))));
   steps();
   live = () => {
-    if (state.tablet.fingerprint !== print) { print = state.tablet.fingerprint; steps(); }
-    const s = state, t = s.tablet, k = JSON.stringify([s.code?.code, s.devices, t, s.game, s.update]);
+    if (state.tablet.fingerprint !== print || state.tablet.setupUrl !== address) { print = state.tablet.fingerprint; address = state.tablet.setupUrl; steps(); }
+    const s = state, t = s.tablet, k = JSON.stringify([s.code?.code, s.devices, t, s.game, s.update, s.updated]);
     if (s.code) { const c = pair.querySelector('.left'); if (c) setText(c, left(s.code.expires)); }
     if (k === key) return;
     key = k;
     fill(checks,
-      s.update && line('wait', `Nexus ${s.update.version} is available`, 'Your settings and tablets stay when you update.', el('a', { class: 'btn', href: s.update.page, target: '_blank', rel: 'noreferrer' }, 'Open the download page')),
+      updateLines(s),
       line(t.problem ? 'bad' : 'ok', t.problem ? 'The tablet can’t connect over Wi-Fi yet' : 'Ready for your tablet', t.problem ?? `Using ${t.adapter}. Only devices on your home network can reach it.`),
       t.firewall !== 'ok' && !t.problem && line(t.firewall === 'unknown' ? 'wait' : 'bad', t.firewall === 'off' ? 'The firewall rule is turned off' : t.firewall === 'unknown' ? 'Firewall rule couldn’t be checked' : 'Windows Firewall is blocking the tablet',
         'Run “Allow tablet through firewall” from the Nexus folder in your Start menu. It needs administrator approval once.'),
@@ -207,7 +225,7 @@ function keyField(a, changed, field) {
 // ---- settings --------------------------------------------------------------------------------------
 async function settingsTab() {
   try { choices ??= await call('/api/choices'); state ??= await call('/api/state'); } catch { return; }
-  const s = state.settings, msg = el('p', { class: 'saved', role: 'status' });
+  const s = state.settings, msg = el('p', { class: 'saved', role: 'status' }), found = el('span', { class: 'dim', role: 'status' });
   const adapter = el('select', {}, el('option', { value: '' }, 'Automatic (recommended)'), choices.adapters.map(a => el('option', { value: a.name, selected: a.name === s.adapter }, `${a.name}, ${a.address}${a.isVirtual ? ' (virtual)' : ''}`)));
   const port = el('input', { type: 'number', value: `${s.port}`, min: '1024', max: '65535' });
   const game = el('input', { type: 'text', value: s.gamePath ?? '', placeholder: state.game.folder ?? 'Not found automatically', spellcheck: 'false' });
@@ -217,6 +235,13 @@ async function settingsTab() {
   fill(main, el('section', {}, el('h2', {}, 'Settings'), el('div', { class: 'form' },
     el('label', { class: 'check' }, start, el('span', {}, 'Start Nexus when I sign in to Windows')),
     el('label', { class: 'check' }, updates, el('span', {}, 'Look for a new version on GitHub once a day. Nothing is installed by itself.')),
+    el('p', { class: 'row' }, el('span', { class: 'dim' }, `This is Nexus Suite ${state.version}.`), el('button', {
+      class: 'btn', onclick: async e => {
+        const b = e.currentTarget; b.disabled = true; setText(found, 'Looking…');
+        try { state = await call('/api/update/check', {}); if (state.update) show('tablet'); else setText(found, 'You have the newest version.'); } catch (x) { setText(found, x.message); }
+        b.disabled = false;
+      },
+    }, 'Check for updates'), found),
     f('FFXIV folder', game, 'Leave empty to find it automatically. Nexus only reads the map pictures and place names.'),
     f('Network adapter', adapter, 'The connection your tablet can reach.'),
     f('Port', port, 'If you change this, run “Allow tablet through firewall” again and update the address on the tablet.'),

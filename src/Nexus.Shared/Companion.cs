@@ -24,7 +24,7 @@ public sealed class Companion : IAsyncDisposable
         _activities = new Activities(paths, Game, Data);
         var controls = pc?.Invoke(Config);
         Hub = new Hub(Config, Game, Data, Pairing, _activities, controls);
-        var api = new TabletApi(webRoot, Pairing, Hub, Data, _activities, controls);
+        var api = new TabletApi(webRoot, Certs, Pairing, Hub, Data, _activities, controls);
         Tablet = new TabletServer(Config, Certs, api, paths, listener, firewallHelp, () => { Config.Reload(); _activities.Reload(); taken?.Invoke(Config); });
     }
 

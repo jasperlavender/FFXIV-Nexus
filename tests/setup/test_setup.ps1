@@ -1,5 +1,5 @@
 # Tests installing, updating, undoing and removing Nexus inside a temporary folder. Never touches a real
-# installation, the Start menu, the startup setting or the firewall. usage: test_setup.ps1 -Old <1.2.0 folder> -New <new folder>
+# installation, the Start menu, the startup setting or the firewall. usage: test_setup.ps1 -Old <older folder> -New <new folder>
 param([string]$Old, [string]$New, [string]$Only = 'all')
 $ErrorActionPreference = 'Stop'
 $script:bad = 0; $was = ([Version](Get-Item "$Old\app\Nexus.exe").VersionInfo.FileVersion).ToString(3)
@@ -24,7 +24,7 @@ function Fresh($port, $name) {
     $layout = '{"mode":"split","a":"map","b":"fates","ratio":0.55,"rail":"right","accent":"gold","size":"l","motion":false,"presets":[]}'
     [IO.File]::WriteAllText("$d\config.json", "{`"schema`":1,`"server`":{`"port`":$port,`"adminPort`":$($port + 1)},`"pages`":[{`"id`":`"p1`",`"name`":`"Mine`",`"tiles`":[]}],`"devices`":[{`"id`":`"dev1`",`"name`":`"My tablet`",`"tokenHash`":`"$('A' * 64)`",`"pairedAt`":`"2026-12-31T15:13:26+01:00`",`"lastSeen`":`"2026-12-31T15:13:26+01:00`",`"layout`":$layout}]}")
 }
-function Lay-Old { foreach ($p in 'app', 'setup', 'plugin') { Copy-Item -Recurse "$Old\$p" "$t\$p" }; $env:NEXUS_DATA = $d; Start-Process "$t\app\Nexus.exe" '--startup'; for ($i = 0; $i -lt 40 -and -not (Test-Path "$d\certs\nexus-ca.key.dpapi"); $i++) { Start-Sleep -Milliseconds 250 }; Start-Sleep 1; $env:NEXUS_DATA = $null }
+function Lay-Old { foreach ($p in 'app', 'setup', 'plugin') { if (Test-Path "$Old\$p") { Copy-Item -Recurse "$Old\$p" "$t\$p" } }; $env:NEXUS_DATA = $d; Start-Process "$t\app\Nexus.exe" '--startup'; for ($i = 0; $i -lt 40 -and -not (Test-Path "$d\certs\nexus-ca.key.dpapi"); $i++) { Start-Sleep -Milliseconds 250 }; Start-Sleep 1; $env:NEXUS_DATA = $null }
 function Done { Live | Stop-Process -Force; Start-Sleep -Milliseconds 700; Remove-Item -Recurse -Force $root }
 
 if ($Only -in 'all', 'update') {
@@ -38,13 +38,15 @@ if ($Only -in 'all', 'update') {
         $c = Get-Content -Raw "$d\config.json" | ConvertFrom-Json
         Check 'paired tablet, layout and buttons are kept' ($c.devices[0].id -eq 'dev1' -and $c.devices[0].layout.accent -eq 'gold' -and $c.devices[0].layout.rail -eq 'right' -and $c.pages[0].name -eq 'Mine')
         Check 'certificate and key are unchanged' ((Sha "$d\certs\nexus-ca.crt") -eq $ca -and (Sha "$d\certs\nexus-ca.key.dpapi") -eq $key)
-        Check 'the game plugin is left alone, and switching is explained' ((Sha "$t\plugin\NexusBridge.dll") -eq (Sha "$Old\plugin\NexusBridge.dll") -and $said -match 'Dev Plugin Locations')
+        # Only versions before 0.2.0 came with the plugin.
+        $had = Test-Path "$Old\plugin\NexusBridge.dll"
+        if ($had) { Check 'the game plugin is left alone, and switching is explained' ((Sha "$t\plugin\NexusBridge.dll") -eq (Sha "$Old\plugin\NexusBridge.dll") -and $said -match 'Dev Plugin Locations') }
         Check 'a way back is offered' (Test-Path "$t\menu\Go back to the previous version.lnk")
         # Something changes after the update, then the user goes back.
         (Get-Content -Raw "$d\config.json").Replace('"Mine"', '"Changed later"') | Set-Content -Encoding UTF8 "$root\later.json"
         Live | ForEach-Object { $env:NEXUS_DATA = $d; & "$t\app\Nexus.exe" --quit; $env:NEXUS_DATA = $null }; Start-Sleep 2; [IO.File]::WriteAllText("$d\config.json", (Get-Content -Raw "$root\later.json"))
         $code = Run "$t\setup\rollback.ps1" @('-Yes'); Check 'going back succeeds and starts the old version' ($code -eq 0 -and (Ver) -eq $was -and @(Live).Count -eq 1); if ($code) { $said }
-        Check 'the old settings and plugin are back' ((Get-Content -Raw "$d\config.json") -match '"Mine"' -and (Sha "$t\plugin\NexusBridge.dll") -eq (Sha "$Old\plugin\NexusBridge.dll"))
+        Check 'the old settings and plugin are back' ((Get-Content -Raw "$d\config.json") -match '"Mine"' -and (-not $had -or (Sha "$t\plugin\NexusBridge.dll") -eq (Sha "$Old\plugin\NexusBridge.dll")))
         Check 'the certificate is still the same' ((Sha "$d\certs\nexus-ca.crt") -eq $ca)
         $code = Run "$t\setup\rollback.ps1" @('-Yes'); Check 'switching forward again works' ($code -eq 0 -and (Ver) -eq $newVer -and (Get-Content -Raw "$d\config.json") -match 'Changed later'); if ($code) { $said }
         $code = Run "$New\setup\install.ps1"; Check 'reinstalling keeps the older version to go back to' ($code -eq 0 -and ([Version](Get-Item "$t\previous\app\Nexus.exe").VersionInfo.FileVersion).ToString(3) -eq $was)
@@ -61,9 +63,9 @@ if ($Only -in 'all', 'failure') {
         Copy-Item -Force "$New\app\wwwroot\tablet\app.css" "$copy\app\wwwroot\tablet\app.css"
         Set-Content "$copy\app\Nexus.runtimeconfig.json" '{ broken'
         $h = Get-Content "$copy\files.sha256" | ForEach-Object { if ($_ -match '  app\\Nexus\.runtimeconfig\.json$') { "$(Sha "$copy\app\Nexus.runtimeconfig.json")  app\Nexus.runtimeconfig.json" } else { $_ } }; [IO.File]::WriteAllLines("$copy\files.sha256", [string[]]$h)
-        $before = Sha "$t\plugin\NexusBridge.dll"
+        $dll = "$t\plugin\NexusBridge.dll"; $had = Test-Path $dll; $before = if ($had) { Sha $dll }
         $code = Run "$copy\setup\install.ps1"; Check 'a version that does not start is undone' ($code -ne 0 -and $said -match 'undone' -and (Ver) -eq $was); if ($said -notmatch 'undone') { $said }
-        Check 'the old version is running again' (@(Live).Count -eq 1); Check 'the plugin was left alone' ((Sha "$t\plugin\NexusBridge.dll") -eq $before)
+        Check 'the old version is running again' (@(Live).Count -eq 1); if ($had) { Check 'the plugin was left alone' ((Sha $dll) -eq $before) }
     } finally { Done }
 }
 if ($Only -in 'all', 'new') {

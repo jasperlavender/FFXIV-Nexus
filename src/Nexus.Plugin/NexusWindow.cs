@@ -52,7 +52,17 @@ public sealed class NexusWindow : Window
             ImGui.PushStyleColor(ImGuiCol.Text, Dim); ImGui.TextWrapped("Lets devices on your own home network open Nexus. Nothing is opened to the internet."); ImGui.PopStyleColor();
         }
 
-        Title("1. Open this address on your tablet, or in a browser on this PC");
+        Title("1. New tablet: open this address on it and follow the steps");
+        if (tabs.Tablet.SetupUrl is { } setup)
+        {
+            ImGui.TextUnformatted(setup); ImGui.SameLine();
+            if (ImGui.SmallButton("Copy##setup")) ImGui.SetClipboardText(setup);
+            if (_facts?.Fingerprint is { } print && ImGui.IsItemHovered()) ImGui.SetTooltip($"The page shows a certificate fingerprint. It should be:\n{print}");
+            ImGui.PushStyleColor(ImGuiCol.Text, Dim);
+            ImGui.TextWrapped("It begins with http, without an s. Use Safari on an iPad and Chrome on Android, on the same Wi-Fi as this PC. The tablet gets this PC's certificate there, so you don't have to send it a file.");
+            ImGui.PopStyleColor();
+        }
+        Title("2. Nexus itself, on the tablet or in a browser on this PC");
         if (tabs.Tablet.Url is { } url)
         {
             ImGui.TextUnformatted(url); ImGui.SameLine();
@@ -68,13 +78,8 @@ public sealed class NexusWindow : Window
             }
         }
         else ImGui.TextColored(Wait, "No home network connection found.");
-        ImGui.PushStyleColor(ImGuiCol.Text, Dim);
-        ImGui.TextWrapped("First copy the certificate file to your tablet and install it as a CA certificate, or the browser warns about this address. It was made on this PC and only works for home-network addresses.");
-        ImGui.PopStyleColor();
-        if (ImGui.SmallButton("Show certificate file")) Try(() => Open("explorer.exe", $"/select,\"{tabs.Certs.PublicCaFile}\""), null);
-        if (_facts?.Fingerprint is { } print && ImGui.IsItemHovered()) ImGui.SetTooltip($"SHA-256 fingerprint\n{print}");
 
-        Title("2. Pair it");
+        Title("3. Pair it");
         if (tabs.Pairing.Active is { } code)
         {
             ImGui.SetWindowFontScale(2); ImGui.TextUnformatted($"{code.Code[..3]} {code.Code[3..]}"); ImGui.SetWindowFontScale(1);
@@ -107,6 +112,11 @@ public sealed class NexusWindow : Window
                 foreach (var a in _facts?.Adapters ?? []) if (ImGui.Selectable(a, a == now)) Use(tabs, a);
                 ImGui.EndCombo();
             }
+        }
+        if (ImGui.CollapsingHeader("Certificate file"))
+        {
+            ImGui.TextWrapped("Only needed if the first address doesn't open on your tablet. Copy this file to it and install it as a CA certificate.");
+            if (ImGui.SmallButton("Show certificate file")) Try(() => Open("explorer.exe", $"/select,\"{tabs.Certs.PublicCaFile}\""), null);
         }
         ShowCost();
         ImGui.Separator();

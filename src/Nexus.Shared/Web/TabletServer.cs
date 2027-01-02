@@ -32,6 +32,8 @@ public sealed class TabletServer(ConfigStore config, Certificates certs, TabletA
 
     public static string HostName => Dns.GetHostName().ToLowerInvariant();
     public string? Url => Lan is null ? null : $"https://{Lan.Address}:{Port}/";
+    /// <summary>The same address without encryption, where a new tablet gets the certificate.</summary>
+    public string? SetupUrl => Lan is null ? null : $"http://{Lan.Address}:{Port}";
     public string NameUrl => $"https://{HostName}.local:{Port}/";
 
     public async Task Start()

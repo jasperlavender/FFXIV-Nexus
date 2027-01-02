@@ -8,9 +8,10 @@ def ok(name, cond, info=""):
     global passed
     if not cond: raise AssertionError(f"{name} {info}")
     passed += 1; print("ok  ", name)
-st = Stage(port=47890); b = None
+plugin = os.environ.get("NEXUS_STAGE") == "plugin"
+st = Stage(port=47890 + plugin * 4); b = None
 try:
-    a = st.admin(); b = Browser(port=9389)
+    a = st.admin(); b = Browser(port=9389 + plugin * 20)
     def shot(n):
         if out: b.shot(out / f"{n}.png")
     def text(): return b.js("document.querySelector('.pane').innerText")

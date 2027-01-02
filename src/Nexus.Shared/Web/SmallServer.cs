@@ -68,6 +68,12 @@ public sealed class SmallServer : ITabletListener
         try
         {
             s.NoDelay = true;
+            using (var t = Limit(Slow))
+            {
+                var first = new byte[1];
+                if (await s.ReceiveAsync(first, SocketFlags.Peek, t.Token) == 0) return;
+                if (!SetupPage.IsEncrypted(first[0])) { await using var plain = new NetworkStream(s, false); await _api!.Setup.Serve(plain, plain, _stop.Token); s.Shutdown(SocketShutdown.Send); return; }
+            }
             await using var tls = new SslStream(new NetworkStream(s, false));
             using (var t = Limit(Slow)) await tls.AuthenticateAsServerAsync(_tls!, t.Token);
             var buf = new byte[MaxHead]; var used = 0;

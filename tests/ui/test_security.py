@@ -29,6 +29,19 @@ try:
     ok("pairing with no origin refused", req("POST", "/api/pair", body={"code": "1"})[0].status == 403)
     ok("no code active", json.loads(req("POST", "/api/pair", O, {"code": "123456"})[1])["reason"] == "NoCode")
     for p in ("/../config.json", "/..%2f..%2fNexus.dll", "/js/..%5c..%5cadmin%5cadmin.js", "/shared/../../Nexus.dll", "/admin.js"): ok(f"file escape refused {p}", req("GET", p)[0].status in (400, 404))
+    # Without encryption there is only the set-up page and the public half of the certificate.
+    def plain(path="/", method="GET", host="localhost:47830", headers=None):
+        c = http.client.HTTPConnection("localhost", 47830, timeout=8); c.request(method, path, headers={"Host": host, **(headers or {})}); r = c.getresponse(); return r, r.read()
+    r, page = plain(); ok("the set-up page opens without the certificate", r.status == 200 and b"Get the certificate" in page and b"https://localhost:47830/" in page, page[:200])
+    r, crt = plain("/nexus-certificate.crt"); ok("and hands out this PC's certificate", r.status == 200 and r.getheader("content-type") == "application/x-x509-ca-cert" and crt == next((st.data / "certs").glob("*.crt")).read_bytes() and b"PRIVATE" not in crt)
+    ok("Android gets it as a file", "attachment" in plain("/nexus-certificate.crt?save")[0].getheader("content-disposition"))
+    for p in ("/api/me", "/api/pair", "/api/maps", "/ws", "/index.html", "/js/app.js", "/img/map/2", "/../certs/nexus-ca.key.dpapi", "/nexus-ca.key.dpapi", "/config.json"): ok(f"nothing else is answered unencrypted {p}", plain(p)[0].status == 404)
+    ok("unencrypted pairing is refused", plain("/api/pair", "POST")[0].status == 405); ok("unencrypted page refuses other host names", plain(host="evil.example")[0].status == 421)
+    ok("the unencrypted page sets no cookie", plain()[0].getheader("set-cookie") is None)
+    c = socket.create_connection(("localhost", 47830), timeout=14); t0 = time.time(); c.sendall(b"GET / HTTP/1.1\r\nHost: loc")
+    try: got = c.recv(100)
+    except OSError: got = b""
+    ok("a stalled unencrypted request is dropped", got == b"" and time.time() - t0 < 13, got); c.close()
     a = st.admin(); a("/api/deck", DECK); code = a("/api/pair", {})["code"]["code"]
     r, _ = req("POST", "/api/pair", O, {"code": code, "name": "Test"}); sc = r.getheader("set-cookie"); token = sc.split(";")[0]
     ok("cookie is locked down", all(k in sc.lower() for k in ("httponly", "secure", "samesite=strict", "path=/", "__host-")), sc)
@@ -73,9 +86,11 @@ try:
         got, _ = raw(b"GET /api/me HTTP/1.1\r\n" + H + b"\r\nGET /api/me HTTP/1.1\r\n" + H + b"Connection: close\r\n\r\n"); ok("two requests in a row each get an answer", got.count(b"HTTP/1.1 200") == 2, got[:200])
         with socket.create_connection(("localhost", 47830), timeout=3) as c:
             c.sendall(b"GET / HTTP/1.1\r\n" + H + b"\r\n")
-            try: got = c.recv(200)
-            except ConnectionError: got = b""
-        ok("unencrypted requests get nothing", b"HTTP/1.1 200" not in got, got)
+            got = b""
+            try:
+                while part := c.recv(65536): got += part
+            except ConnectionError: pass
+        ok("unencrypted requests only get the set-up page", b"Set up this device" in got and b"set-cookie" not in got.lower(), got)
         t0 = time.time(); got, closed = raw(b"GET / HTTP/1.1\r\nHost: loc", 14); ok("a stalled request is dropped", closed and 5 < time.time() - t0 < 13, time.time() - t0)
         held = [socket.create_connection(("localhost", 47830)) for _ in range(80)]; time.sleep(.3)
         [c.close() for c in held]; time.sleep(.5); ok("still answers after a flood of connections", req("GET", "/")[0].status == 200)

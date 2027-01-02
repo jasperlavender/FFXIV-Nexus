@@ -1,5 +1,5 @@
 """Activities and activity places on the map, with simulated data. usage: test_activities.py [folder for pictures]"""
-import sys, time, pathlib, json
+import os, sys, time, pathlib, json
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from stage import Stage; from browser import Browser
 out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -8,9 +8,10 @@ def ok(name, cond, info=""):
     global passed
     if not cond: raise AssertionError(f"{name} {info}")
     passed += 1; print("ok  ", name)
-st = Stage(port=47880); b = None
+plugin = os.environ.get("NEXUS_STAGE") == "plugin"
+st = Stage(port=47880 + plugin * 4); b = None
 try:
-    a = st.admin(); b = Browser(port=9388)
+    a = st.admin(); b = Browser(port=9388 + plugin * 20)
     def shot(n):
         if out: b.shot(out / f"{n}.png")
     def text(): return b.js("document.querySelector('.pane').innerText")

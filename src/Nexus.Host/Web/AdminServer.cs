@@ -15,7 +15,7 @@ namespace Nexus.Host.Web;
 /// The settings page. Reachable from this PC only, and only through the tray icon: each opening uses a
 /// one-time key, so other programs and websites can't use it.
 /// </summary>
-public sealed class AdminServer(Companion tabs, UpdateCheck updates, GamePipe pipe, Deck deck, WindowList windows, AudioService audio, IconStore icons) : IAsyncDisposable
+public sealed class AdminServer(Companion tabs, UpdateCheck updates, Updater updater, GamePipe pipe, Deck deck, WindowList windows, AudioService audio, IconStore icons) : IAsyncDisposable
 {
     private readonly ConfigStore config = tabs.Config; private readonly Certificates certs = tabs.Certs; private readonly Pairing pairing = tabs.Pairing; private readonly Hub hub = tabs.Hub;
     private readonly TabletServer tablet = tabs.Tablet; private readonly GameState game = tabs.Game; private readonly GameData data = tabs.Data;
@@ -75,6 +75,15 @@ public sealed class AdminServer(Companion tabs, UpdateCheck updates, GamePipe pi
         app.MapPost("/api/devices/{id}/remove", (string id) => pairing.Revoke(id) ? Results.Json(State()) : Results.NotFound());
         // The public half only. The key never leaves this PC.
         app.MapGet("/api/certificate", () => File.Exists(certs.PublicCaFile) ? Results.File(File.ReadAllBytes(certs.PublicCaFile), "application/x-x509-ca-cert", "nexus-certificate.crt") : Results.NotFound());
+        app.MapPost("/api/update/check", async () => await updates.Look(true) ? Results.Json(State()) : Results.Json(new { problem = "GitHub couldn't be reached. Try again later." }, statusCode: 502));
+        // Installs the version found by the check, never one named by the page.
+        app.MapPost("/api/update/install", () =>
+        {
+            if (updates.Newer is not { } v) return Results.Json(new { problem = "There is no newer version." }, statusCode: 400);
+            if (!updater.Possible) return Results.Json(new { problem = "This copy of Nexus wasn't installed with its installer, so it can't update itself." }, statusCode: 400);
+            updater.Start(v);
+            return Results.Json(State());
+        });
         app.MapGet("/api/deck", () => Results.Json(config.Read(c => c.Pages)));
         app.MapPost("/api/deck", (List<DeckPage> pages) =>
         {
@@ -116,10 +125,11 @@ public sealed class AdminServer(Companion tabs, UpdateCheck updates, GamePipe pi
     private object State() => new
     {
         version = NexusInfo.Version,
-        update = updates.Newer is { } v ? new { version = v, page = UpdateCheck.Page } : null,
+        update = updates.Newer is { } v ? new { version = v, page = UpdateCheck.Page, possible = updater.Possible, updater.Now.Phase, updater.Now.Percent, updater.Now.Problem } : null,
+        updated = updater.Last is { } last ? new { version = last.Version, ok = last.Ok } : null,
         code = pairing.Active is { } a ? new { a.Code, a.Expires } : null,
         devices = config.Read(c => c.Devices.Select(d => new { d.Id, d.Name, d.PairedAt, d.LastSeen, online = hub.IsOnline(d.Id) }).ToArray()),
-        tablet = new { tablet.Url, tablet.NameUrl, adapter = tablet.Lan?.Adapter, tablet.Problem, fingerprint = certs.Fingerprint(), firewall = Firewall.Status(tablet.Port) },
+        tablet = new { tablet.Url, tablet.SetupUrl, tablet.NameUrl, adapter = tablet.Lan?.Adapter, tablet.Problem, fingerprint = certs.Fingerprint(), firewall = Firewall.Status(tablet.Port) },
         game = new { game.Connected, simulated = game.Hello is { Source: not Protocol.LinkSource.Game }, plugin = game.Hello?.Plugin, game.LoggedIn, zone = game.Zone?.Name, problem = pipe.LastProblem ?? data.Problem, folder = data.GameFolder() },
         settings = config.Read(c => new { port = c.Server.Port, adapter = c.Server.Adapter, gamePath = c.GamePath, checkForUpdates = c.CheckForUpdates, startWithWindows = Startup.IsOn }),
     };

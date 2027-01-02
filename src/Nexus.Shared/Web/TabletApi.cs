@@ -32,9 +32,11 @@ public sealed class TabletApi
     private volatile FrozenSet<string> _hosts = FrozenSet<string>.Empty;
     private volatile TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Hub Hub { get; }
+    public SetupPage Setup { get; }
 
-    public TabletApi(string webRoot, Pairing pairing, Hub hub, GameData data, Activities activities, IPcControls? pc)
+    public TabletApi(string webRoot, Certificates certs, Pairing pairing, Hub hub, GameData data, Activities activities, IPcControls? pc)
     {
+        Setup = new SetupPage(webRoot, certs);
         (_pairing, Hub, _data, _activities, _pc) = (pairing, hub, data, activities, pc);
         // The page is small, so it is kept in memory. Only these exact names exist; no path from the network ever reaches the disk.
         var files = new Dictionary<string, TabletReply>(StringComparer.Ordinal);
@@ -61,7 +63,7 @@ public sealed class TabletApi
     /// <summary>Requests wait until settings are read again, so a tablet paired a moment ago isn't turned away.</summary>
     internal void Hold(IEnumerable<string> hosts)
     {
-        _hosts = hosts.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        _hosts = Setup.Hosts = hosts.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
         if (_open.Task.IsCompleted) _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
     internal void Open() => _open.TrySetResult();

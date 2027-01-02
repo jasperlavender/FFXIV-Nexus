@@ -1,5 +1,5 @@
 """Party markers, map options and zone-entry behavior, with simulated data. usage: test_map.py [folder for pictures]"""
-import sys, time, pathlib
+import os, sys, time, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from stage import Stage; from browser import Browser
 out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
@@ -8,11 +8,12 @@ def ok(name, cond, info=""):
     global passed
     if not cond: raise AssertionError(f"{name} {info}")
     passed += 1; print("ok  ", name)
-st = Stage(port=47870); b = None
+plugin = os.environ.get("NEXUS_STAGE") == "plugin"
+st = Stage(port=47870 + plugin * 4); b = None
 FOLLOW = "!!document.querySelector('.map-tools .round.on')"
 ZONE = "document.querySelector('.map-title strong')?.innerText"
 try:
-    a = st.admin(); st.simulate(seconds=600, zone_every=14); b = Browser(port=9387)
+    a = st.admin(); st.simulate(seconds=600, zone_every=14); b = Browser(port=9387 + plugin * 20)
     def shot(n):
         if out: b.shot(out / f"{n}.png")
     def press(t): b.js(f"{b.text(t)}.click()")

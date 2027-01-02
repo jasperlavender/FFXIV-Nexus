@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -24,7 +25,7 @@ public sealed class KestrelListener : ITabletListener
             k.Limits.MaxConcurrentConnections = 64;
             k.Limits.MaxConcurrentUpgradedConnections = 8;
             k.Limits.MaxRequestBodySize = TabletApi.MaxBody;
-            void Tls(ListenOptions o) { o.Protocols = HttpProtocols.Http1; o.UseHttps(cert); }
+            void Tls(ListenOptions o) { o.Protocols = HttpProtocols.Http1; o.Use(next => c => Sort(c, next, lan, api)); o.UseHttps(cert); }
             k.Listen(IPAddress.Loopback, port, Tls);
             if (lan is not null) k.Listen(lan.Address, port, Tls);
         });
@@ -54,6 +55,25 @@ public sealed class KestrelListener : ITabletListener
             if (a.Body is { Length: > 0 } && q.Method != "HEAD") await ctx.Response.Body.WriteAsync(a.Body, ctx.RequestAborted);
         });
         await app.StartAsync();
+    }
+
+    /// <summary>Encrypted connections go on to the web server. Others only ever get the set-up page.</summary>
+    private static async Task Sort(ConnectionContext c, ConnectionDelegate next, LanInfo? lan, TabletApi api)
+    {
+        var ip = (c.RemoteEndPoint as IPEndPoint)?.Address ?? IPAddress.None;
+        if (!IPAddress.IsLoopback(ip) && (lan is null || !LanAddress.SameSubnet(ip, lan.Address, lan.Prefix))) { c.Abort(); return; }
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.ConnectionClosed);
+            limit.CancelAfter(TimeSpan.FromSeconds(10));
+            var read = await c.Transport.Input.ReadAsync(limit.Token);
+            if (read.Buffer.IsEmpty) return;
+            var encrypted = SetupPage.IsEncrypted(read.Buffer.FirstSpan[0]);
+            c.Transport.Input.AdvanceTo(read.Buffer.Start); // only looked at, so whoever is next reads it again
+            if (!encrypted) { await api.Setup.Serve(c.Transport.Input.AsStream(true), c.Transport.Output.AsStream(true), c.ConnectionClosed); return; }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException or ConnectionResetException or ConnectionAbortedException) { return; }
+        await next(c);
     }
 
     private static string? One(Microsoft.Extensions.Primitives.StringValues v) => v.Count == 0 ? null : v.ToString();

@@ -5,10 +5,10 @@ import websocket
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 
 class Browser:
-    def __init__(self, port=9377, size=(1280, 800), scale=1.5, touch=True):
+    def __init__(self, port=9377, size=(1280, 800), scale=1.5, touch=True, args=()):
         self.dir = tempfile.mkdtemp(prefix="nexus-ui-")
         self.p = subprocess.Popen([EDGE, "--headless=new", f"--remote-debugging-port={port}", f"--user-data-dir={self.dir}", "--remote-allow-origins=*",
-            "--ignore-certificate-errors", "--no-first-run", "--mute-audio", f"--window-size={size[0]},{size[1]}", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            "--ignore-certificate-errors", "--no-first-run", "--mute-audio", f"--window-size={size[0]},{size[1]}", *args, "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(60):
             try:
                 t = [x for x in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json")) if x["type"] == "page"][0]; break

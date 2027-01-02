@@ -226,10 +226,26 @@ function state() {
   shell.classList.toggle('offline', !link.up);
   notice.hidden = link.up && !sim && !old;
   notice.className = `notice ${sim ? 'sim' : ''}`;
-  if (!link.up) fill(notice, icon('wifi-off'), el('span', { class: 'grow' }, link.pc ? 'Not connected to your PC. Reconnecting…' : 'Waiting for FFXIV. This reconnects once the game is running.'), el('button', { class: 'btn small', onclick: retryNow }, 'Try now'));
-  else if (old) fill(notice, icon('triangle-alert'), el('span', { class: 'grow' }, old));
+  if (!link.up) return offline();
+  lost = null;
+  if (old) fill(notice, icon('triangle-alert'), el('span', { class: 'grow' }, old));
   else if (sim) fill(notice, icon('bug'), el('span', { class: 'grow' }, 'SIMULATED DATA. This is a test source, not your game.'));
 }
+
+// Built once and then only changed, so a tap on a button can't land on one that was just replaced.
+let lost = null;
+function offline() {
+  if (!lost) {
+    const text = el('span', { class: 'grow' }), label = el('span'), reload = el('button', { class: 'btn small', onclick: () => location.reload() }, 'Reload');
+    lost = { text, label, reload };
+    fill(notice, icon('wifi-off'), text, el('button', { class: 'btn small', onclick: () => { lost.tapped = Date.now(); retryNow(); offline(); } }, label), reload);
+  }
+  const long = Date.now() - link.since > 15000;
+  setText(lost.text, !link.pc ? 'Waiting for FFXIV. This reconnects once the game is running.' : long ? 'Still not connected. Is your PC on, with Nexus running, and on the same Wi-Fi? Nexus keeps trying.' : 'Not connected to your PC. Reconnecting…');
+  setText(lost.label, link.trying && Date.now() - (lost.tapped ?? 0) < 8000 ? 'Trying…' : 'Try now');
+  lost.reload.hidden = !long;
+}
+setInterval(() => { if (shell && lost && !link.up) offline(); }, 1000);
 
 // ---- pairing ---------------------------------------------------------------------------------------
 // The name shown in the PC's list of tablets.
@@ -306,6 +322,7 @@ setInterval(() => { awake(); rest(); }, 15000);
 document.addEventListener('visibilitychange', awake);
 
 on('link', () => { state(); awake(); });
+on('trying', () => { if (shell && !link.up) state(); });
 on('game', state);
 on('problem', t => toast(t, true));
 on('layout', l => {

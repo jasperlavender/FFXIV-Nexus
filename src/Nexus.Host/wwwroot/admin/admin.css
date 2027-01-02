@@ -76,3 +76,5 @@ ol { padding-left: 22px; } li { margin: 7px 0; }
 code { font-family: Consolas, monospace; background: var(--raise); padding: 1px 6px; border-radius: 5px; user-select: all; }
 @media (max-width: 980px) { .editor { grid-template-columns: 1fr; } .shell { grid-template-columns: 1fr; } nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } main { padding: 24px 20px 60px; } }
 a.btn { text-decoration: none; color: inherit; }
+details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; } details[open] summary { margin-bottom: 8px; }
+.address code { display: inline-block; font-size: 22px; padding: 8px 14px; margin: 6px 0; user-select: all; }

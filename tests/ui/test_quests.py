@@ -50,7 +50,7 @@ try:
 
     ok("other quests are not answered", [status("/api/quest/65781"), status("/img/quest/65781"), status("/api/quest/999999"), status("/api/quest/x")] == [404] * 4)
     ok("item pictures nobody opened are not served", status("/img/icon/25001") == 404)
-    b.tap("[data-view=activities]"); b.wait("document.querySelector('.tabs')"); b.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim()==='Quests').click()"); time.sleep(.3)
+    b.tap("[data-view=activities]"); b.wait("document.querySelector('.tabs')"); b.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim()==='Quests').click()"); b.wait("[...document.querySelectorAll('.panel')].some(x=>x.innerText.includes('Morsel of the Deep')&&x.querySelector('.chip.place'))")
     b.js("[...document.querySelectorAll('.panel')].find(x=>x.innerText.includes('Morsel of the Deep')).querySelector('.chip.place').click()"); b.wait("document.querySelector('.map-card.quest')?.innerText.includes('Requirements')")
     ok("a quest from Activities opens the same panel", "Ready to hand in" in card() and "To finish" in card(), card()); shot("handin")
     b.cmd("Emulation.setDeviceMetricsOverride", width=800, height=1280, deviceScaleFactor=1.5, mobile=True); time.sleep(.6); b.js("document.querySelector('[aria-label=\"Close\"]').click()"); time.sleep(.3)

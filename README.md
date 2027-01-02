@@ -7,6 +7,8 @@ A read-only FFXIV companion for your tablet, in the browser, on your own home ne
 | **Nexus plugin** | Live map with your party, quests and FATEs; teleport list with costs; activity progress; friends and Free Company | Inside the game, through Dalamud |
 | **Nexus Suite** (optional) | Everything above, plus app buttons, volume control, app switching and PC monitoring | A small Windows app in the tray |
 
+**On your tablet right now?** Go to [Set up a tablet or phone](docs/TABLET.md).
+
 This is an early version for testers. Expect rough edges, and please [report them](https://github.com/jasperlavender/FFXIV-Nexus/issues).
 
 ## Install the plugin
@@ -18,15 +20,18 @@ You need Windows, FFXIV started through [XIVLauncher](https://goatcorp.github.io
    https://github.com/jasperlavender/FFXIV-Nexus/releases/latest/download/repo.json
    ```
 2. Type `/xlplugins`, search for **Nexus** and install it.
-3. Type `/nexus`. The window walks you through the firewall step, the certificate, the address and the pairing code.
+3. Type `/nexus` and do the firewall step.
+4. On the tablet, open the set-up address shown in that window. [Set up a tablet or phone](docs/TABLET.md) has every step.
 
 Updates appear in `/xlplugins` like for any other plugin. The deck, sound, apps and monitor tabs stay grey until you add Nexus Suite.
 
-**About the certificate:** your PC makes its own, so the tablet's connection is encrypted. On Android, copy the file to the tablet and install it under Settings > **CA certificate**. On an iPad, install the profile and then turn it on under General > About > Certificate Trust Settings. It is only valid for home-network addresses, not for websites.
+**About the certificate:** your PC makes its own, so the tablet's connection is encrypted. The tablet gets it straight from your PC, so there is no file to send. It is only valid for home-network addresses, not for websites.
 
 ## Add Nexus Suite
 
 Download `Nexus-Suite` from the [latest release](https://github.com/jasperlavender/FFXIV-Nexus/releases/latest), extract it, and follow `START HERE.html`. It isn't signed, so Windows may warn before it runs. `SHA256SUMS.txt` in the release lets you check the download.
+
+From 0.2.4 on, Nexus Suite updates itself: open its settings and press **Update now** when a new version is out. From 0.2.3 or older, run the installer from the new download once more.
 
 While Nexus Suite runs, it serves the tablet and the plugin only feeds it. Close it, and the plugin takes over again within a few seconds. Both share one pairing, so you never pair twice.
 
@@ -34,8 +39,9 @@ While Nexus Suite runs, it serves the tablet and the plugin only feeds it. Close
 
 - **Read-only.** Nexus reads what the game client already knows. It sends no commands, input or packets to the game, asks its servers for nothing extra, and automates nothing.
 - **Home network only.** It never connects your tablet over the internet, and never picks a VPN by itself. The firewall rule covers one program, one port, and devices on your own network.
+- **Encrypted.** The only thing your PC answers without encryption is the set-up page with the public half of its certificate.
 - **Paired devices only.** Pairing uses a code that works once, for 3 minutes. You can remove a device at any time.
-- **No account, no telemetry.** Nexus Suite looks on GitHub once a day for a new version, which you can turn off. Dalamud checks for plugin updates itself.
+- **No account, no telemetry.** Nexus Suite looks on GitHub once a day for a new version, which you can turn off. It installs one only when you press the button. Dalamud checks for plugin updates itself.
 - **Your choice.** Third-party tools aren't permitted by the FFXIV terms of service. Reading only lowers the risk, but doesn't remove it.
 
 After a big game patch, the plugin may stop until it gets an update.

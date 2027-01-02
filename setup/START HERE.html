@@ -32,22 +32,23 @@ li { margin: 9px 0; } code { background: #e6ebf1; border-radius: 4px; padding: 1
 
 <h2>3. Tablet</h2>
 <ol>
-<li>In Nexus settings, open <strong>Tablet</strong> and follow <strong>New tablet: trust this PC first</strong>. You copy one small file to the tablet and install it as a <strong>CA certificate</strong>. Android then shows a notice that the network may be monitored. That is its standard message for any added certificate. This one can only vouch for home-network addresses, not for websites.</li>
-<li>On the tablet, open the address shown in Nexus settings, in Chrome (or Safari on an iPad).</li>
+<li>In Nexus settings, open <strong>Tablet</strong>. Under <strong>New tablet: trust this PC first</strong> is an address that begins with <code>http://</code>. Open it on the tablet, in Chrome (or Safari on an iPad), and follow the steps there. The tablet gets a small certificate from your PC. Android then shows a notice that the network may be monitored. That is its standard message for any added certificate. This one can only vouch for home-network addresses, not for websites.</li>
+<li>At the end of those steps, tap <strong>Open Nexus</strong>.</li>
 <li>In Nexus settings, press <strong>Pair a tablet</strong> and type the 6-digit code on the tablet. It works once, for 3 minutes.</li>
 <li>For full screen, use the browser menu’s <strong>Add to Home screen</strong>, and open Nexus from there.</li>
 </ol>
 
 <h2>If something doesn’t work</h2>
 <ul>
-<li><strong>The page doesn’t load:</strong> start the address with <code>https://</code>, check that the tablet is on the same Wi-Fi (not a guest network), and look at <strong>Tablet</strong> in Nexus settings, which shows what is missing.</li>
+<li><strong>The page doesn’t load:</strong> on a new tablet, start the address with <code>http://</code>, and afterwards with <code>https://</code>. Check that the tablet is on the same Wi-Fi (not a guest network), and look at <strong>Tablet</strong> in Nexus settings, which shows what is missing.</li>
 <li><strong>The browser warns about the certificate:</strong> the certificate isn’t installed as a CA certificate yet. Repeat step 1 instead of clicking past the warning. Firefox on Android doesn’t use added certificates by default, so use Chrome.</li>
 <li><strong>It worked yesterday and not today:</strong> your router may have given the PC a new address. Use the new one shown in Nexus settings, or reserve an address for the PC in your router.</li>
+<li><strong>“Not connected to your PC”:</strong> Nexus reconnects by itself. If it doesn’t within half a minute, tap <strong>Reload</strong>.</li>
 <li><strong>No map:</strong> check that Nexus is on in <code>/xlplugins</code>. After a game patch, the plugin may stop until it gets an update.</li>
 <li><strong>“Not loaded yet” in Activities or Social:</strong> Nexus only shows what the game has already loaded and never asks the game’s servers for more. Open that window once in the game (Achievements, Shared FATE, Free Company members, a linkshell) and it appears.</li>
 <li>Close settings and need them again? Double-click the Nexus icon near the Windows clock.</li>
 </ul>
 
 <h2>Updating and removing</h2>
-<p>The game plugin updates in <code>/xlplugins</code>. Nexus tells you when a new version of this app is out. To update it, extract the new version and run <strong>Install Nexus</strong> again. Your buttons, layouts and paired tablets stay, and <strong>Go back to the previous version</strong> appears in the Start menu folder. To remove it, run <strong>Uninstall Nexus</strong> there.</p>
+<p>The game plugin updates in <code>/xlplugins</code>. Nexus tells you when a new version of this app is out. To update it, press <strong>Update now</strong> in its settings. Running <strong>Install Nexus</strong> from a newer download also works. Your buttons, layouts and paired tablets stay, and <strong>Go back to the previous version</strong> appears in the Start menu folder. To remove it, run <strong>Uninstall Nexus</strong> there.</p>
 </main></body></html>

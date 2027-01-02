@@ -78,7 +78,7 @@ public sealed class GameData
         if (Load() is null) return null;
         var path = Map(id)?.Path ?? (_state?.Zone is { } z && z.MapId == id ? z.MapPath : null);
         if (path is null || !SafeMapPath(path)) return null;
-        return Cached($"map-{path.Replace('/', '-')}.jpg", () => RenderMap(path));
+        return Cached($"map2-{path.Replace('/', '-')}.jpg", () => RenderMap(path));
     }
 
     // 60000 to 69999 are map, FATE and job symbols, 71000 to 71999 the quest markers. Anything else only if an opened quest names it.
@@ -128,6 +128,8 @@ public sealed class GameData
             foreach (var old in Directory.GetDirectories(_paths.Cache, "game-*").Where(d => d != _cacheDir))
                 try { Directory.Delete(old, true); } catch (IOException) { }
             Directory.CreateDirectory(_cacheDir);
+            // Up to 0.2.3 some maps were saved as an all-black picture. Maps are now saved under another name.
+            foreach (var old in Directory.GetFiles(_cacheDir, "map-*.jpg")) try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
 
             var file = Path.Combine(_cacheDir, "tables.json");
             try
@@ -317,7 +319,8 @@ public sealed class GameData
         if (g.GetFile<TexFile>($"ui/map/{path}/{flat}m_m.tex") is { } under && under.Header.Width == top.Header.Width && under.Header.Height == top.Header.Height)
         {
             var b = under.ImageData;
-            for (var i = 0; i < px.Length; i += 4)
+            // A few maps, such as The Pillars, have this layer but it is entirely black. The game shows them without it.
+            if (HasLight(b)) for (var i = 0; i < px.Length; i += 4)
             {
                 px[i] = (byte)(px[i] * b[i] / 255);
                 px[i + 1] = (byte)(px[i + 1] * b[i + 1] / 255);
@@ -326,6 +329,12 @@ public sealed class GameData
         }
         using var bmp = ToBitmap(px, top.Header.Width, top.Header.Height, PixelFormat.Format32bppRgb);
         return Jpeg(bmp);
+    }
+
+    private static bool HasLight(byte[] bgra)
+    {
+        for (var i = 0; i < bgra.Length; i += 4) if (bgra[i] > 8 || bgra[i + 1] > 8 || bgra[i + 2] > 8) return true;
+        return false;
     }
 
     private static byte[] Jpeg(Bitmap bmp)

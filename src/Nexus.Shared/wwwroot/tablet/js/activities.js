@@ -1,6 +1,6 @@
 // Activities: progress the game already knows. Anything it hasn't loaded is said to be missing, never shown as zero.
 import { el, icon, fill, setText } from '/shared/dom.js';
-import { on, store } from './net.js';
+import { on, store, get } from './net.js';
 import { bus, prefs, seg, group } from './common.js';
 
 const TABS = { now: 'Overview', quests: 'Quests', hunts: 'Hunts', challenge: 'Challenge Log', bingo: 'Wondrous Tails', fates: 'Shared FATEs', logs: 'Logs' };
@@ -153,7 +153,7 @@ export function activitiesView() {
     if (logGroup) q.set('group', logGroup);
     if (logQuery.trim()) q.set('q', logQuery.trim().slice(0, 60));
     let j;
-    try { const r = await fetch(`/api/log/${logKind}?${q}`); if (!r.ok) throw 0; j = await r.json(); } catch { if (mine === ask && box === pageBox) fill(box, note('Couldn’t load this from your PC.')); return; }
+    try { const r = await get(`/api/log/${logKind}?${q}`); if (!r.ok) throw 0; j = await r.json(); } catch { if (mine === ask && box === pageBox) fill(box, note('Couldn’t load this from your PC.')); return; }
     if (mine !== ask || box !== pageBox) return;
     if (!j.loaded) return fill(box, logKind === 'achievements' ? nothing('list-checks', 'Not loaded yet', 'Open Achievements in the game once. Nexus remembers them afterwards.') : missing(LOGS[logKind]));
     const row = x => {

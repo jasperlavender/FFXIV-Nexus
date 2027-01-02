@@ -53,6 +53,7 @@ public sealed class Core : IDisposable
     public Companion Tabs { get; }
     public AdminServer Admin { get; }
     public UpdateCheck Updates { get; }
+    public Updater Updater { get; }
     private readonly GamePipe _pipe; private readonly AudioService _audio; private readonly HardwareMonitor _hw;
 
     public Core(AppPaths paths)
@@ -66,7 +67,7 @@ public sealed class Core : IDisposable
             config => new PcControls(deck = new Deck(config, windows, _audio, icons), windows, _audio, hw = new HardwareMonitor(config), icons), FirstDeck);
         _hw = hw;
         _pipe = new GamePipe(Tabs.Game, Tabs.Config);
-        Admin = new AdminServer(Tabs, Updates = new UpdateCheck(Tabs.Config), _pipe, deck, windows, _audio, icons);
+        Admin = new AdminServer(Tabs, Updates = new UpdateCheck(Tabs.Config), Updater = new Updater(paths), _pipe, deck, windows, _audio, icons);
     }
 
     private static void FirstDeck(ConfigStore config)
@@ -107,14 +108,14 @@ public sealed partial class Tray : ApplicationContext
         var status = new ToolStripMenuItem("Starting…") { Enabled = false };
         menu.Items.Add(status);
         menu.Items.Add(new ToolStripSeparator());
-        var update = new ToolStripMenuItem("", null, (_, _) => { using var _ = Process.Start(new ProcessStartInfo(UpdateCheck.Page) { UseShellExecute = true }); });
+        var update = new ToolStripMenuItem("", null, (_, _) => Open()); // the settings page has the button and shows the progress
         menu.Items.Add(update);
         menu.Items.Add("Open settings", null, (_, _) => Open());
         menu.Items.Add("Quit Nexus", null, (_, _) => Exit());
         menu.Opening += (_, _) =>
         {
             status.Text = core.Tabs.Tablet.Problem ?? (core.Tabs.Hub.Count > 0 ? "Tablet connected" : "Waiting for the tablet");
-            update.Visible = core.Updates.Newer is not null; update.Text = $"Get Nexus {core.Updates.Newer}…";
+            update.Visible = core.Updates.Newer is not null; update.Text = $"Update to Nexus {core.Updates.Newer}…";
         };
         _icon = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!, Text = "Nexus", ContextMenuStrip = menu, Visible = true };
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Open(); };
